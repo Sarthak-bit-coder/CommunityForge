@@ -40,14 +40,17 @@ export function summaryCsv(summary: ReportSummary, generatedAt: Date = new Date(
   return rows.map((row) => row.join(",")).join("\n");
 }
 
-function CountTable({
+export function CountTable({
   caption,
   rows,
   total,
+  unit = "Reports",
 }: {
   readonly caption: string;
   readonly rows: readonly (readonly [string, number])[];
   readonly total: number;
+  /** Column heading for the counts. */
+  readonly unit?: string;
 }) {
   return (
     <div
@@ -64,7 +67,7 @@ function CountTable({
               Group
             </th>
             <th scope="col" className={TH}>
-              Reports
+              {unit}
             </th>
           </tr>
         </thead>

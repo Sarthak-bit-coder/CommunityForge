@@ -399,3 +399,12 @@ def test_admin_grants_and_revokes_the_reviewer_role(client, monkeypatch):
     missing = client.post("/api/admin/members/role", json={"email": "x@example.com", "role": "member"},
                           headers=FETCH)
     assert missing.status_code == 404
+
+
+def test_pilot_counts_are_public_and_carry_no_personal_data(client):
+    sign_up(client, notify_email=True)
+    data = client.get("/api/pilot").get_json()
+    assert data["members"] == 1 and data["alerts"]["email"] == 1
+    assert data["incidents"]["total"] == 0 and data["lost_found"]["lost_open"] == 0
+    assert "ana@example.com" not in str(data) and "Ana" not in str(data)
+    assert set(data["news"]["sources"]) >= {"google"}

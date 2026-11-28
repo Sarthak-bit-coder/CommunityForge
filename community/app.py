@@ -1847,6 +1847,34 @@ def api_updates():
                      "zip": a.zip, "author": a.author, "created_at": iso(a.created_at)} for a in items])
 
 
+@app.route('/api/pilot')
+def api_pilot():
+    """Public aggregate counts for the Community pilot dashboard. No names, contacts or posts."""
+    since = datetime.utcnow() - timedelta(days=30)
+    incidents = {source or 'community': count for source, count in
+                 db.session.query(Report.source, db.func.count()).group_by(Report.source)}
+    categories = {CATEGORY_LABELS.get(key or 'other', 'Other'): count for key, count in
+                  db.session.query(Report.category, db.func.count()).group_by(Report.category)}
+    alerts = {channel: User.query.filter(User.email != BOT_EMAIL, getattr(User, column).is_(True)).count()
+              for channel, column in (("email", "notify_email"), ("sms", "notify_sms"),
+                                      ("whatsapp", "notify_whatsapp"), ("telegram", "notify_telegram"))}
+    first, last = db.session.query(db.func.min(Report.created_at), db.func.max(Report.created_at)).one()
+    return jsonify({
+        "incidents": {"total": Report.query.count(), "open": Report.query.filter_by(resolved=False).count(),
+                      "last_30_days": Report.query.filter(Report.created_at >= since).count(),
+                      "by_source": incidents, "by_category": categories,
+                      "first_at": iso(first), "last_at": iso(last)},
+        "lost_found": {"lost_open": LostItem.query.filter_by(kind='lost', status='open').count(),
+                       "found_open": LostItem.query.filter_by(kind='found', status='open').count(),
+                       "closed": LostItem.query.filter_by(status='closed').count()},
+        "members": member_count(),
+        "alerts": alerts,
+        "channels": notifications.channel_status(app),
+        "news": {"sources": news.sources_status(), "last_poll": iso(LAST_POLL["at"])},
+        "ai_engine": ai.ENGINE_LABELS[ai.engine()],
+    })
+
+
 # ---------------------------------------------------------------- admin JSON API (web /admin)
 # Admins sign in with a name and an authenticator code (ADMIN_TOTP_<name>), separately from any
 # member account. The same session also makes them a Routes admin through single sign-in.
