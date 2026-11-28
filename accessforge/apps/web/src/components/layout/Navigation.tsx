@@ -38,6 +38,9 @@ const NAV_ICONS: Record<string, readonly string[]> = {
   "/notifications": ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0"],
   "/account": ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"],
   "/pilot": ["M3 21h18", "M6 17v-6M11 17V5M16 17v-9M21 17v-3"],
+  "/community/pilot": ["M4 20V10M10 20V4M16 20v-7M22 20H2", "M7 7l3-3 3 3"],
+  // Shield with a cross: admin access (distinct from the verify tick).
+  "/admin": ["M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z", "M12 9v5M10 11.5h4"],
   "/accessibility": [
     "M12 7a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
     "M5 9l7 1.5L19 9M12 10.5V15l-3 5M12 15l3 5",

@@ -31,7 +31,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
                   href="/"
                   className="text-lg font-bold tracking-tight whitespace-nowrap text-sidebar-ink"
                 >
-                  AccessForge <span className="font-normal text-sidebar-muted">AI</span>
+                  Community<span className="font-normal text-sidebar-muted">Forge</span>
                 </Link>
               </>
             }
@@ -51,7 +51,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
               <div>
                 <p className="flex items-center gap-2.5 font-bold tracking-tight text-ink">
                   <BrandMark />
-                  AccessForge <span className="font-normal text-muted">AI</span>
+                  Community<span className="font-normal text-muted">Forge</span>
                 </p>
                 <SectionTagline className="mt-3 max-w-xs text-sm leading-relaxed text-muted" />
               </div>

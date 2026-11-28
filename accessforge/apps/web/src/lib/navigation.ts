@@ -20,10 +20,12 @@ export type NavArea = NavSectionId | "home";
 export const NAV_GROUPS = [
   "Start",
   "Neighborhood",
-  "You",
+  "About Community",
   "Barriers",
   "Review and plan",
   "About the pilot",
+  "You",
+  "About",
 ] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
@@ -31,10 +33,12 @@ export type NavGroup = (typeof NAV_GROUPS)[number];
 export const GROUP_SECTION: Record<NavGroup, NavSectionId | "all"> = {
   Start: "all",
   Neighborhood: "community",
-  You: "community",
+  "About Community": "community",
   Barriers: "routes",
   "Review and plan": "routes",
   "About the pilot": "routes",
+  You: "all",
+  About: "all",
 };
 
 export type NavItem = {
@@ -95,16 +99,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/notifications",
-    group: "You",
+    group: "Neighborhood",
     label: "Alerts",
     description: "Every alert sent to you, also delivered by email, SMS, WhatsApp or Telegram.",
     heading: "Your alerts",
   },
   {
-    href: "/account",
-    group: "You",
-    label: "Account",
-    description: "Sign in, set your ZIP code, and choose how you get alerts.",
+    href: "/community/pilot",
+    group: "About Community",
+    label: "Community dashboard",
+    description: "Incident, lost and found and alert counts, where the data comes from, and its limits.",
+    heading: "Community pilot dashboard",
   },
   {
     href: "/verify",
@@ -131,10 +136,22 @@ export const NAV_ITEMS: readonly NavItem[] = [
     description: "Report counts, data sources, methods, and limits for the Fremont pilot.",
   },
   {
+    href: "/account",
+    group: "You",
+    label: "Account",
+    description: "One account for both apps: sign in, set your ZIP code, alerts and Routes access.",
+  },
+  {
+    href: "/admin",
+    group: "You",
+    label: "Admin",
+    description: "For admins: announcements and news, reviewers, report moderation and the audit log.",
+  },
+  {
     href: "/accessibility",
-    group: "About the pilot",
+    group: "About",
     label: "Accessibility",
-    description: "How we approach accessibility for this site.",
+    description: "How we approach accessibility across CommunityForge.",
   },
 ];
 
@@ -152,7 +169,8 @@ export function sectionFor(pathname: string): NavArea {
     (candidate) => candidate.href !== "/" && isCurrentPath(pathname, candidate.href),
   );
   const area = item ? GROUP_SECTION[item.group] : "routes";
-  return area === "all" ? "routes" : area;
+  // Shared pages (account, admin, accessibility) belong to neither app.
+  return area === "all" ? "home" : area;
 }
 
 /** Groups listed in a sidebar: the shared Start group, then the area's own groups. */
