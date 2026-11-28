@@ -19,8 +19,8 @@ const REACH_RING_LAYER = "af-reach-ring";
 const REACH_WALKWAY_LAYER = "af-reach-walkways";
 const REACH_WALKWAY_SOURCE = "af-reach-walkways";
 // Marker yellow (--color-marker) ties the ring and paths to the selected barrier pin.
-const REACH_COLOR = "#f2c230";
-const REACH_EDGE_COLOR = "#8a4a00";
+const REACH_COLOR = "#3b82f6";
+const REACH_EDGE_COLOR = "#1e40af";
 const PULSE_MS = 1400;
 const PULSES = 2;
 const RING_VERTICES = 72;

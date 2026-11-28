@@ -49,7 +49,7 @@ const WALKWAY_LAYER = "af-walkways";
 const WALKWAY_GLOW_LAYER = "af-walkways-glow";
 const STEPS_LAYER = "af-steps";
 export const TRANSPORT_SOURCE_LAYER = "transportation";
-const WALKWAY_COLOR = "#0a6b62";
+const WALKWAY_COLOR = "#1d4ed8";
 const STEPS_COLOR = "#8a4a00";
 const NETWORK_MIN_ZOOM = 13;
 export const WALKWAY_SUBCLASSES = ["footway", "pedestrian", "path"] as const;
@@ -71,7 +71,7 @@ const widthByZoom = (atLow: number, atHigh: number): ExpressionSpecification => 
 const SKY: SkySpecification = {
   "sky-color": "#c9dbe8",
   "horizon-color": "#f6efe4",
-  "fog-color": "#f2f4f7",
+  "fog-color": "#f6f7f9",
   "sky-horizon-blend": 0.6,
   "horizon-fog-blend": 0.7,
   "fog-ground-blend": 0.35,

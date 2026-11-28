@@ -46,7 +46,7 @@ export function SpotlightCard({ children, className = "" }: SpotlightCardProps) 
   );
   const spotX = useTransform(pointerX, (share) => share * PERCENT);
   const spotY = useTransform(pointerY, (share) => share * PERCENT);
-  const spotlight = useMotionTemplate`radial-gradient(${SPOT_RADIUS_PX}px circle at ${spotX}% ${spotY}%, rgb(10 107 98 / 0.14), transparent 70%)`;
+  const spotlight = useMotionTemplate`radial-gradient(${SPOT_RADIUS_PX}px circle at ${spotX}% ${spotY}%, rgb(29 78 216 / 0.12), transparent 70%)`;
 
   function follow(event: PointerEvent<HTMLDivElement>) {
     if (reduceMotion) return;

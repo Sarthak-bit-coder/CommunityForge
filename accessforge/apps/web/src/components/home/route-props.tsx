@@ -113,7 +113,7 @@ export function RoadBarricade({
           }}
           roof={
             <span
-              className="size-[3px] rounded-full bg-marker shadow-[0_0_6px_2px_rgba(242,194,48,0.9)] motion-safe:animate-pulse"
+              className="size-[3px] rounded-full bg-marker shadow-[0_0_6px_2px_rgba(59,130,246,0.9)] motion-safe:animate-pulse"
               style={{ animationIterationCount: BLINKS }}
             />
           }
@@ -177,7 +177,7 @@ export function RepairTruck({ isWorking, isStatic }: RepairTruckProps) {
             className="size-[4px] rounded-full bg-marker"
             animate={isFlashing ? { opacity: [1, 0.15, 1] } : { opacity: 1 }}
             transition={isFlashing ? { duration: 0.45, repeat: 3 } : undefined}
-            style={{ boxShadow: "0 0 6px 2px rgba(242,194,48,0.9)" }}
+            style={{ boxShadow: "0 0 6px 2px rgba(59,130,246,0.9)" }}
           />
         }
       />
