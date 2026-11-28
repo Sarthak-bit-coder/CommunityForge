@@ -437,6 +437,31 @@ describe("AccountPanel", () => {
     );
   });
 
+  it("offers Google sign-in only when the service has it, and a forgot-password link", async () => {
+    serve({ path: "/me", body: session(null) });
+    const { unmount } = render(<AccountPanel />);
+    expect(await screen.findByRole("link", { name: "Forgot password?" })).toHaveAttribute(
+      "href",
+      "/account/forgot",
+    );
+    expect(screen.queryByRole("link", { name: "Continue with Google" })).toBeNull();
+    unmount();
+
+    serve({ path: "/me", body: { ...session(null), google_enabled: true } });
+    const { container } = render(<AccountPanel />);
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toHaveAttribute(
+      "href",
+      "/auth/google?web=1&next=/account",
+    );
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("explains why a Google sign-in came back without signing in", async () => {
+    serve({ path: "/me", body: { ...session(null), google_enabled: true } });
+    render(<AccountPanel googleProblem="cancelled" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("cancelled or expired");
+  });
+
   it("links members to the WhatsApp bot once it is set up", async () => {
     serve({ path: "/me", body: session(MEMBER) });
     const { unmount } = render(<AccountPanel />);

@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
     const community = originFrom("COMMUNITY_API_BASE_URL", "http://127.0.0.1:5000");
     return [
       { source: "/api/community/:path*", destination: `${community.origin}/api/:path*` },
+      // Google sign-in runs on the community service but must stay on this origin, so its
+      // session cookie and Google's redirect URI both belong to the site people use.
+      { source: "/auth/google", destination: `${community.origin}/auth/google` },
+      { source: "/auth/google/:path*", destination: `${community.origin}/auth/google/:path*` },
       {
         source: "/static/uploads/:path*",
         destination: `${community.origin}/static/uploads/:path*`,

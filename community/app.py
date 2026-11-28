@@ -512,24 +512,39 @@ def user_from_reset_token(token):
     return user
 
 
+def send_reset_link(email, link_for):
+    """Email a reset link if the address belongs to a member. Callers always answer the same way,
+    so the forgot form can't be used to find out who has an account."""
+    email = (email or '').strip().lower()
+    key = f"reset:{email}"
+    user = User.query.filter(db.func.lower(User.email) == email).first()
+    if not user or user.email == BOT_EMAIL or reset_limiter.blocked(key, f"reset-ip:{client_ip()}"):
+        return
+    reset_limiter.hit(key, f"reset-ip:{client_ip()}")
+    link = link_for(reset_token(user))
+    body = (f"Hi {user.first_name},\n\nSomeone (hopefully you) asked to reset your CommunityForge "
+            f"password. Choose a new one here:\n\n{link}\n\nThe link works for one hour. If you didn't "
+            f"ask for this, you can ignore this email.\n\n— CommunityForge")
+    if not notifications.email_configured(app):
+        # No email server yet: print the link so the site owner can pass it on.
+        notifications.log(f"[reset] email isn't set up; reset link for {user.email}: {link}")
+    notifications.dispatch(app, mail, [("email", user.email, "Reset your password", body)])
+
+
+def web_reset_link(token):
+    """Reset page in the web app (PUBLIC_BASE_URL), falling back to this service's own page."""
+    base = os.environ.get('PUBLIC_BASE_URL', '').rstrip('/')
+    if base:
+        return f"{base}/account/reset?token={token}"
+    return url_for('reset_page', token=token, _external=True)
+
+
 @app.route('/forgot', methods=['GET', 'POST'])
 def forgot_page():
     sent = False
     if request.method == 'POST':
-        email = (request.form.get('email') or '').strip().lower()
-        key = f"reset:{email}"
-        user = User.query.filter(db.func.lower(User.email) == email).first()
-        # Same answer whether or not the account exists, so this page can't be used to find members.
-        if user and user.email != BOT_EMAIL and not reset_limiter.blocked(key, f"reset-ip:{client_ip()}"):
-            reset_limiter.hit(key, f"reset-ip:{client_ip()}")
-            link = url_for('reset_page', token=reset_token(user), _external=True)
-            body = (f"Hi {user.first_name},\n\nSomeone (hopefully you) asked to reset your Neighborhood Watch "
-                    f"password. Choose a new one here:\n\n{link}\n\nThe link works for one hour. If you didn't "
-                    f"ask for this, you can ignore this email.\n\n— Neighborhood Watch")
-            if not notifications.email_configured(app):
-                # No email server yet: print the link so the site owner can pass it on.
-                notifications.log(f"[reset] email isn't set up; reset link for {user.email}: {link}")
-            notifications.dispatch(app, mail, [("email", user.email, "Reset your password", body)])
+        send_reset_link(request.form.get('email'),
+                        lambda token: url_for('reset_page', token=token, _external=True))
         sent = True
     return render_template('forgot.html', sent=sent)
 
@@ -710,17 +725,32 @@ GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
 def google_redirect_uri():
-    return url_for('google_callback', _external=True)
+    # Behind the web app, Google must return to the web app's address (it proxies /auth/google/*),
+    # so the session cookie stays on the site people use. Forwarded headers aren't trusted.
+    base = os.environ.get('PUBLIC_BASE_URL', '').rstrip('/')
+    return f"{base}/auth/google/callback" if base else url_for('google_callback', _external=True)
+
+
+def google_failed(message, reason):
+    """Send a failed or cancelled sign-in back to the page it started from."""
+    if session.pop('oauth_web', False):
+        return redirect(f"/account?google={reason}")
+    flash(message, "error")
+    return redirect(url_for('login_page'))
 
 
 @app.route('/auth/google')
 def google_login():
+    web = request.args.get('web') == '1'
     if not google_configured():
+        if web:
+            return redirect("/account?google=unavailable")
         flash("Sign in with Google isn't set up on this server yet.", "error")
         return redirect(url_for('login_page'))
     state = secrets.token_urlsafe(24)
     session['oauth_state'] = state
-    session['oauth_next'] = safe_next(url_for('reports_page'))
+    session['oauth_web'] = web
+    session['oauth_next'] = safe_next('/account' if web else url_for('reports_page'))
     params = {"client_id": os.environ['GOOGLE_CLIENT_ID'], "redirect_uri": google_redirect_uri(),
               "response_type": "code", "scope": "openid email profile", "state": state,
               "prompt": "select_account"}
@@ -732,8 +762,7 @@ def google_callback():
     state = session.pop('oauth_state', None)
     nxt = session.pop('oauth_next', None) or url_for('reports_page')
     if not state or not hmac.compare_digest(state, request.args.get('state', '')) or 'code' not in request.args:
-        flash("Google sign-in was cancelled or expired. Please try again.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Google sign-in was cancelled or expired. Please try again.", "cancelled")
     try:
         tok = requests.post(GOOGLE_TOKEN, timeout=15, data={
             "code": request.args['code'], "client_id": os.environ['GOOGLE_CLIENT_ID'],
@@ -746,12 +775,12 @@ def google_callback():
         info = info.json()
     except Exception as e:
         print(f"[google] sign-in failed: {e}", flush=True)
-        flash("Couldn't sign you in with Google. Please try again.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Couldn't sign you in with Google. Please try again.", "failed")
     email = (info.get('email') or '').lower()
     if not email or not info.get('email_verified'):
-        flash("Your Google account's email isn't verified, so we can't use it to sign in.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Your Google account's email isn't verified, so we can't use it to sign in.",
+                             "unverified")
+    web = session.pop('oauth_web', False)
     user = (User.query.filter_by(google_sub=info['sub']).first()
             or User.query.filter(db.func.lower(User.email) == email).first())
     if user:
@@ -764,7 +793,25 @@ def google_callback():
     session['google_profile'] = {"sub": info['sub'], "email": email,
                                  "name": info.get('name') or email.split('@')[0]}
     session['oauth_next'] = nxt
-    return redirect(url_for('google_finish'))
+    return redirect("/account/google" if web else url_for('google_finish'))
+
+
+def finish_google_signup(profile, form):
+    """Create the member a Google sign-in started, once they add a ZIP code. Returns (user, error)."""
+    name = str(form.get('name') or '').strip()
+    zip_code = str(form.get('zip') or '').strip()
+    phone, prefs, error = read_prefs(form)
+    if not error and (not name or not zip_code):
+        error = "Please fill in your name and ZIP code."
+    if not error and User.query.filter(db.func.lower(User.email) == profile['email']).first():
+        error = EMAIL_TAKEN
+    if error:
+        return None, error
+    user = User(name=name, email=profile['email'], zip=zip_code, phone=phone,
+                google_sub=profile['sub'], **prefs)
+    db.session.add(user)
+    db.session.commit()
+    return user, None
 
 
 @app.route('/signup/google', methods=['GET', 'POST'])
@@ -776,21 +823,11 @@ def google_finish():
     form = {"notify_email": "on", "name": profile['name']}
     if request.method == 'POST':
         form = request.form
-        name = (form.get('name') or '').strip()
-        zip_code = (form.get('zip') or '').strip()
-        phone, prefs, error = read_prefs(form)
-        if not error and (not name or not zip_code):
-            error = "Please fill in your name and ZIP code."
-        if not error and User.query.filter(db.func.lower(User.email) == profile['email']).first():
-            error = "An account with that email already exists. Try logging in."
-        if not error:
-            user = User(name=name, email=profile['email'], zip=zip_code, phone=phone,
-                        google_sub=profile['sub'], **prefs)
-            db.session.add(user)
-            db.session.commit()
+        user, error = finish_google_signup(profile, form)
+        if user:
             nxt = session.get('oauth_next') or url_for('home')
             log_in(user)
-            flash("Welcome! You'll get alerts for ZIP " + zip_code + ".", "success")
+            flash("Welcome! You'll get alerts for ZIP " + user.zip + ".", "success")
             return redirect(nxt)
     return render_template('signup_google.html', error=error, form=form, email=profile['email'])
 
@@ -1565,6 +1602,53 @@ def api_login():
     user, error, status = attempt_login(str(data.get('email') or ''), str(data.get('password') or ''))
     if not user:
         return jsonify({"error": error}), status
+    log_in(user)
+    return jsonify({"user": user_json(user)})
+
+
+@app.route('/api/google/profile')
+def api_google_profile():
+    """The Google account waiting for a ZIP code, so the web app can prefill its finish form."""
+    profile = session.get('google_profile')
+    if not profile:
+        return jsonify({"error": "No Google sign-in is waiting. Start again from Account."}), 404
+    return jsonify({"email": profile['email'], "name": profile['name']})
+
+
+@app.route('/api/google/finish', methods=['POST'])
+@json_write
+def api_google_finish():
+    profile = session.get('google_profile')
+    if not profile:
+        return jsonify({"error": "That Google sign-in expired. Start again from Account."}), 400
+    user, error = finish_google_signup(profile, json_body())
+    if error:
+        return jsonify({"error": error}), 400
+    nxt = session.get('oauth_next') or '/account'
+    log_in(user)
+    return jsonify({"user": user_json(user), "next": nxt}), 201
+
+
+@app.route('/api/forgot', methods=['POST'])
+@json_write
+def api_forgot():
+    send_reset_link(str(json_body().get('email') or ''), web_reset_link)
+    return jsonify({"message": "If that email has an account, a reset link is on its way. It works for one hour."})
+
+
+@app.route('/api/reset', methods=['POST'])
+@json_write
+def api_reset():
+    data = json_body()
+    user = user_from_reset_token(str(data.get('token') or ''))
+    if not user:
+        return jsonify({"error": "That reset link has expired or was already used. Ask for a new one."}), 400
+    error = password_error(str(data.get('password') or ''), str(data.get('confirm') or ''))
+    if error:
+        return jsonify({"error": error}), 400
+    user.set_password(data['password'])
+    db.session.commit()
+    login_limiter.clear(f"email:{user.email.lower()}")
     log_in(user)
     return jsonify({"user": user_json(user)})
 

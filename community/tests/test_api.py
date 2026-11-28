@@ -218,3 +218,97 @@ def test_signup_race_returns_a_message_not_a_crash(client, monkeypatch):
     monkeypatch.setattr(flask_sqlalchemy.query.Query, "first", lambda self: None)
     r = sign_up(client)
     assert r.status_code == 400 and "already exists" in r.get_json()["error"]
+
+
+def test_forgot_and_reset_password_through_the_web_app(client, monkeypatch):
+    community.reset_limiter.hits.clear()
+    logged = []
+    monkeypatch.setattr(community.notifications, "log", logged.append)
+    sign_up(client)
+    client.post("/api/logout", headers=FETCH)
+
+    # Same answer for a stranger as for a member, so the form can't find accounts.
+    stranger = client.post("/api/forgot", json={"email": "nobody@example.com"}, headers=FETCH)
+    member = client.post("/api/forgot", json={"email": "ANA@example.com"}, headers=FETCH)
+    assert stranger.get_json() == member.get_json() and member.status_code == 200
+
+    link = next(line for line in logged if "reset link" in line).rsplit(" ", 1)[1]
+    assert link.startswith("https://watch.example/account/reset?token=")
+    token = link.split("token=", 1)[1]
+
+    short = client.post("/api/reset", json={"token": token, "password": "x", "confirm": "x"}, headers=FETCH)
+    assert short.status_code == 400
+    done = client.post("/api/reset", json={"token": token, "password": "newpass12", "confirm": "newpass12"},
+                       headers=FETCH)
+    assert done.status_code == 200 and done.get_json()["user"]["email"] == "ana@example.com"
+    # Signed in, and the link stops working once the password changed.
+    assert client.get("/api/me").get_json()["user"] is not None
+    again = client.post("/api/reset", json={"token": token, "password": "other123", "confirm": "other123"},
+                        headers=FETCH)
+    assert again.status_code == 400
+
+
+class FakeGoogle:
+    """Stands in for Google's token and userinfo endpoints."""
+
+    def __init__(self, info):
+        self.info = info
+
+    def post(self, url, **kwargs):
+        return FakeResponse({"access_token": "token"})
+
+    def get(self, url, **kwargs):
+        return FakeResponse(self.info)
+
+
+class FakeResponse:
+    def __init__(self, data):
+        self.data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.data
+
+
+def start_google(client):
+    start = client.get("/auth/google?web=1&next=/account")
+    assert start.status_code == 302
+    # Google must send people back to the web app, which proxies /auth/google/* to this service.
+    assert "redirect_uri=https%3A%2F%2Fwatch.example%2Fauth%2Fgoogle%2Fcallback" in start.location
+    return start.location.split("state=", 1)[1].split("&", 1)[0]
+
+
+def test_google_sign_in_from_the_web_app(client, monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
+    google = FakeGoogle({"sub": "g-1", "email": "Neo@Example.com", "email_verified": True, "name": "Neo"})
+    monkeypatch.setattr(community.requests, "post", google.post)
+    monkeypatch.setattr(community.requests, "get", google.get)
+
+    # A new neighbor is sent to the web app's finish page, then picks a ZIP code there.
+    state = start_google(client)
+    back = client.get(f"/auth/google/callback?state={state}&code=abc")
+    assert back.location == "/account/google"
+    assert client.get("/api/google/profile").get_json() == {"email": "neo@example.com", "name": "Neo"}
+    missing = client.post("/api/google/finish", json={"name": "Neo"}, headers=FETCH)
+    assert missing.status_code == 400
+    done = client.post("/api/google/finish", json={"name": "Neo", "zip": "94538", "notify_email": True},
+                       headers=FETCH)
+    assert done.status_code == 201 and done.get_json()["next"] == "/account"
+    assert client.get("/api/me").get_json()["user"]["zip"] == "94538"
+
+    # Next time the same Google account signs straight in and lands where it started.
+    client.post("/api/logout", headers=FETCH)
+    state = start_google(client)
+    assert client.get(f"/auth/google/callback?state={state}&code=abc").location == "/account"
+    assert client.get("/api/me").get_json()["user"]["email"] == "neo@example.com"
+
+
+def test_google_problems_return_to_the_web_account_page(client, monkeypatch):
+    assert client.get("/auth/google?web=1").location == "/account?google=unavailable"
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
+    start_google(client)
+    assert client.get("/auth/google/callback?state=wrong&code=abc").location == "/account?google=cancelled"
