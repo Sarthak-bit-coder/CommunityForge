@@ -38,7 +38,10 @@ export function AppDoors() {
               </Link>
             </h2>
             <p className="mt-3 leading-relaxed text-muted">{section.description}</p>
-            <ul aria-labelledby={headingId} className="relative z-10 mt-6 flex flex-col border-t border-line">
+            <ul
+              aria-labelledby={headingId}
+              className="relative z-10 mt-6 flex flex-col border-t border-line"
+            >
               {door.links.map((href) => {
                 const item = NAV_ITEMS.find((candidate) => candidate.href === href)!;
                 return (

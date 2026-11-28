@@ -15,7 +15,10 @@ UNVERIFIED_PRESENCE_PROBABILITY = 0.5
 
 
 def report_query(
-    barrier_type: BarrierType | None = None, state: VerificationStatus | None = None
+    barrier_type: BarrierType | None = None,
+    state: VerificationStatus | None = None,
+    *,
+    include_hidden: bool = False,
 ) -> Select[Report, Barrier, float, float]:
     statement = (
         select(
@@ -27,6 +30,9 @@ def report_query(
         .join(Barrier, Report.barrier_id == Barrier.id)
         .join(Location, Barrier.location_id == Location.id)
     )
+    if not include_hidden:
+        # Reports an admin hid (spam, duplicates) never reach public lists or details.
+        statement = statement.where(Report.hidden_at.is_(None))
     if barrier_type is not None:
         statement = statement.where(Barrier.type == barrier_type)
     if state is not None:
@@ -99,10 +105,13 @@ def summarize_reports(session: Session) -> ReportSummary:
     rows = session.execute(
         select(Barrier.state, Barrier.type, func.count())
         .join(Report, Report.barrier_id == Barrier.id)
+        .where(Report.hidden_at.is_(None))
         .group_by(Barrier.state, Barrier.type)
     ).all()
     first, last = session.execute(
-        select(func.min(Report.created_at), func.max(Report.created_at))
+        select(func.min(Report.created_at), func.max(Report.created_at)).where(
+            Report.hidden_at.is_(None)
+        )
     ).one()
     by_state: dict[VerificationStatus, int] = {}
     by_type: dict[BarrierType, int] = {}

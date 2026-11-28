@@ -37,10 +37,14 @@ export function GoogleFinish() {
       const reply = await communityRequest<{ next?: string }>("/google/finish", {
         body: formBody(event.currentTarget),
       });
-      const next = reply.next?.startsWith("/") && !reply.next.startsWith("//") ? reply.next : "/account";
+      const next =
+        reply.next?.startsWith("/") && !reply.next.startsWith("//") ? reply.next : "/account";
       router.push(next);
     } catch (failure) {
-      setResult({ ok: false, text: failure instanceof Error ? failure.message : "Please try again." });
+      setResult({
+        ok: false,
+        text: failure instanceof Error ? failure.message : "Please try again.",
+      });
     } finally {
       setBusy(false);
     }

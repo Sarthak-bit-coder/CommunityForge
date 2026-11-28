@@ -42,6 +42,8 @@ const nextConfig: NextConfig = {
       { source: "/api/reports/:path*", destination: `${origin.origin}/reports/:path*` },
       { source: "/api/planning/:path*", destination: `${origin.origin}/planning/:path*` },
       { source: "/api/reviewer/:path*", destination: `${origin.origin}/reviewer/:path*` },
+      // Routes admin (moderation, audit log, feedback). Community admin is /api/community/admin.
+      { source: "/api/admin/:path*", destination: `${origin.origin}/admin/:path*` },
       { source: "/api/feedback", destination: `${origin.origin}/feedback` },
       { source: "/api/network/streets", destination: `${origin.origin}/network/streets` },
       { source: "/api/routing/:path*", destination: `${origin.origin}/routing/:path*` },

@@ -19,7 +19,8 @@ const headingFont = Fraunces({
 
 export const metadata: Metadata = {
   title: { default: "CommunityForge", template: "%s · CommunityForge" },
-  description: "Neighborhood alerts and sidewalk repair planning in one place: incidents, lost and found, and the repairs that reconnect the most routes.",
+  description:
+    "Neighborhood alerts and sidewalk repair planning in one place: incidents, lost and found, and the repairs that reconnect the most routes.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

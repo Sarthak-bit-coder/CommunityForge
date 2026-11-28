@@ -143,7 +143,10 @@ export default function HomePage() {
       <ScrollProgress />
 
       {/* Home: what CommunityForge is, and a door into each app. */}
-      <section aria-labelledby="home-heading" className="relative isolate pt-6 pb-20 lg:pt-12 lg:pb-24">
+      <section
+        aria-labelledby="home-heading"
+        className="relative isolate pt-6 pb-20 lg:pt-12 lg:pb-24"
+      >
         <HeroGlow />
         <div className="mx-auto max-w-5xl lg:max-w-none">
           <p className="af-eyebrow af-rise">CommunityForge · Fremont</p>

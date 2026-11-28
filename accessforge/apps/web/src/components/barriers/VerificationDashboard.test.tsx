@@ -56,7 +56,7 @@ it("defaults to pending and shows report facts, provenance, and read-only access
   expect(card).toHaveTextContent("not a verified site visit");
   expect(
     screen.getByRole("complementary", { name: "Read-only verification dashboard" }),
-  ).toHaveTextContent("Only signed-in reviewers can verify or reject them");
+  ).toHaveTextContent("Only reviewers can verify or reject them");
   expect(screen.queryByRole("button", { name: /approve|reject/i })).not.toBeInTheDocument();
   await waitFor(() => expect(fakeMapControl.instances).toHaveLength(1));
   act(() => fakeMapControl.instances[0].emit("load"));

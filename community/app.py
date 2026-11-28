@@ -1847,6 +1847,147 @@ def api_updates():
                      "zip": a.zip, "author": a.author, "created_at": iso(a.created_at)} for a in items])
 
 
+# ---------------------------------------------------------------- admin JSON API (web /admin)
+# Admins sign in with a name and an authenticator code (ADMIN_TOTP_<name>), separately from any
+# member account. The same session also makes them a Routes admin through single sign-in.
+
+def api_admin(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get('admin'):
+            return jsonify({"error": "Sign in as an admin first."}), 401
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@app.route('/api/admin/session')
+def api_admin_session():
+    return jsonify({"admin": session.get('admin'), "configured": bool(ADMINS)})
+
+
+@app.route('/api/admin/login', methods=['POST'])
+@json_write
+def api_admin_login():
+    data = json_body()
+    username = str(data.get('username') or '').strip()
+    code = str(data.get('code') or '').replace(' ', '')
+    keys = (f"admin:{username.lower()}", f"admin-ip:{client_ip()}")
+    wait = admin_limiter.blocked(*keys)
+    if wait:
+        return jsonify({"error": too_many(wait)}), 429
+    secret = ADMINS.get(username.lower())
+    if secret and pyotp.TOTP(secret).verify(code):
+        admin_limiter.clear(*keys)
+        session['admin'] = username
+        return jsonify({"admin": username})
+    admin_limiter.hit(*keys)
+    return jsonify({"error": "That name and code don't match. Codes change every 30 seconds."}), 401
+
+
+@app.route('/api/admin/logout', methods=['POST'])
+@json_write
+def api_admin_logout():
+    session.pop('admin', None)
+    return jsonify({"admin": None})
+
+
+@app.route('/api/admin/overview')
+@api_admin
+def api_admin_overview():
+    announcements = Announcement.query.order_by(Announcement.created_at.desc()).limit(20).all()
+    recent_news = (NewsArticle.query.filter(NewsArticle.outcome.in_(['incident', 'resolution']))
+                   .order_by(NewsArticle.created_at.desc()).limit(8).all())
+    return jsonify({
+        "admin": session['admin'],
+        "members": member_count(),
+        "reviewers": User.query.filter_by(role='reviewer').count(),
+        "channels": notifications.channel_status(app),
+        "ai_engine": ai.ENGINE_LABELS[ai.engine()],
+        "news": {"sources": news.sources_status(), "checked": NewsArticle.query.count(),
+                 "last_poll": iso(LAST_POLL["at"]), "last_stats": LAST_POLL["stats"],
+                 "last_error": LAST_POLL["error"],
+                 "poll_minutes": float(os.environ.get('NEWS_POLL_MINUTES', 30)),
+                 "recent": [{"title": n.title, "url": n.url, "source": n.source, "outcome": n.outcome,
+                             "created_at": iso(n.created_at)} for n in recent_news]},
+        "announcements": [{"id": a.id, "title": a.title, "body": a.body, "priority": a.priority,
+                           "zip": a.zip, "author": a.author, "active": bool(a.active),
+                           "created_at": iso(a.created_at)} for a in announcements],
+    })
+
+
+@app.route('/api/admin/announcements', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_announce():
+    data = json_body()
+    title = str(data.get('title') or '').strip()
+    body = str(data.get('body') or '').strip()
+    priority = 'urgent' if data.get('priority') == 'urgent' else 'normal'
+    zip_code = str(data.get('zip') or '').strip() or None
+    if not title or not body:
+        return jsonify({"error": "An update needs a title and a message."}), 400
+    db.session.add(Announcement(title=title, body=body, priority=priority, zip=zip_code,
+                                author=session['admin']))
+    db.session.commit()
+    recipients = User.query.filter_by(zip=zip_code).all() if zip_code else User.query.all()
+    notify(recipients, ("URGENT: " if priority == 'urgent' else "Update: ") + title, body,
+           link='/updates', kind='update')
+    count = len(recipients)
+    return jsonify({"message": f"Update posted and sent to {count} member{'s' if count != 1 else ''}."}), 201
+
+
+@app.route('/api/admin/announcements/<int:id>/archive', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_archive(id):
+    item = db.session.get(Announcement, id)
+    if not item:
+        return jsonify({"error": "That update no longer exists."}), 404
+    item.active = False
+    db.session.commit()
+    return jsonify({"message": "Update archived."})
+
+
+@app.route('/api/admin/news/poll', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_news_poll():
+    threading.Thread(target=run_news_poll, daemon=True).start()
+    return jsonify({"message": "Checking local news in the background. New incidents appear on the map "
+                               "in a minute or two."}), 202
+
+
+@app.route('/api/admin/members')
+@api_admin
+def api_admin_members():
+    """Members matching a name or email search, for granting the Routes reviewer role."""
+    q = str(request.args.get('q') or '').strip().lower()
+    query = User.query.filter(User.email != BOT_EMAIL)
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(db.func.lower(User.name).like(like), db.func.lower(User.email).like(like)))
+    members = query.order_by(User.role.desc(), User.name).limit(50).all()
+    return jsonify([{"name": m.name, "email": m.email, "role": m.role or 'member'} for m in members])
+
+
+@app.route('/api/admin/members/role', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_member_role():
+    data = json_body()
+    role = data.get('role')
+    if role not in ('member', 'reviewer'):
+        return jsonify({"error": "Role must be member or reviewer."}), 400
+    email = str(data.get('email') or '').strip().lower()
+    member = User.query.filter(db.func.lower(User.email) == email).first()
+    if not member or member.email == BOT_EMAIL:
+        return jsonify({"error": "No member has that email."}), 404
+    member.role = role
+    db.session.commit()
+    print(f"[admin] {session['admin']} set {member.email} to {role}", flush=True)
+    return jsonify({"name": member.name, "email": member.email, "role": role})
+
+
 if __name__ == '__main__':
     # Set APP_DEBUG=0 when the app is reachable from the internet (e.g. through ngrok):
     # debug mode shows code and an interactive console on error pages.

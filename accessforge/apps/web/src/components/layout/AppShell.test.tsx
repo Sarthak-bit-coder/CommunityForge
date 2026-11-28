@@ -105,7 +105,9 @@ describe("AppShell", () => {
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).queryByRole("link", { name: "Barriers" })).toBeNull();
     const sections = within(nav).getByRole("list", { name: "Sections" });
-    expect(within(sections).getByRole("link", { name: "Routes" })).not.toHaveAttribute("aria-current");
+    expect(within(sections).getByRole("link", { name: "Routes" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("shows neighborhood notes, not barrier notes, on community pages", () => {

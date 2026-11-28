@@ -55,7 +55,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: "/",
     group: "Start",
     label: "Home",
-    description: "Both apps in one place: neighborhood alerts, and sidewalk repairs that reconnect routes.",
+    description:
+      "Both apps in one place: neighborhood alerts, and sidewalk repairs that reconnect routes.",
     heading: "Your neighborhood and its sidewalks, in one place",
   },
   {
@@ -108,7 +109,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: "/community/pilot",
     group: "About Community",
     label: "Community dashboard",
-    description: "Incident, lost and found and alert counts, where the data comes from, and its limits.",
+    description:
+      "Incident, lost and found and alert counts, where the data comes from, and its limits.",
     heading: "Community pilot dashboard",
   },
   {
@@ -145,7 +147,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: "/admin",
     group: "You",
     label: "Admin",
-    description: "For admins: announcements and news, reviewers, report moderation and the audit log.",
+    description:
+      "For admins: announcements and news, reviewers, report moderation and the audit log.",
   },
   {
     href: "/accessibility",
@@ -175,7 +178,9 @@ export function sectionFor(pathname: string): NavArea {
 
 /** Groups listed in a sidebar: the shared Start group, then the area's own groups. */
 export function groupsFor(area: NavArea): NavGroup[] {
-  return NAV_GROUPS.filter((group) => GROUP_SECTION[group] === "all" || GROUP_SECTION[group] === area);
+  return NAV_GROUPS.filter(
+    (group) => GROUP_SECTION[group] === "all" || GROUP_SECTION[group] === area,
+  );
 }
 
 export function isCurrentPath(pathname: string, href: string): boolean {

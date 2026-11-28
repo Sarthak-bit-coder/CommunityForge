@@ -351,3 +351,51 @@ def test_no_routes_cookie_without_the_shared_secret(client, monkeypatch):
     monkeypatch.delenv("ROUTES_SSO_SECRET", raising=False)
     sign_up(client)
     assert routes_cookie(client) is None
+
+
+def admin_sign_in(client, monkeypatch):
+    import pyotp
+    secret = pyotp.random_base32()
+    monkeypatch.setattr(community, "ADMINS", {"maya": secret})
+    community.admin_limiter.hits.clear()
+    wrong = client.post("/api/admin/login", json={"username": "Maya", "code": "000000"}, headers=FETCH)
+    assert wrong.status_code == 401
+    ok = client.post("/api/admin/login", json={"username": "Maya", "code": pyotp.TOTP(secret).now()},
+                     headers=FETCH)
+    assert ok.status_code == 200 and ok.get_json() == {"admin": "Maya"}
+
+
+def test_admin_api_needs_an_admin(client):
+    assert client.get("/api/admin/overview").status_code == 401
+    assert client.post("/api/admin/news/poll", headers=FETCH).status_code == 401
+    assert client.get("/api/admin/session").get_json()["admin"] is None
+
+
+def test_admin_posts_and_archives_updates(client, monkeypatch):
+    sign_up(client)
+    admin_sign_in(client, monkeypatch)
+    assert client.post("/api/admin/announcements", json={"title": "Water"}, headers=FETCH).status_code == 400
+    posted = client.post("/api/admin/announcements",
+                         json={"title": "Water main", "body": "Shut off 9-11am", "zip": "94110"}, headers=FETCH)
+    assert posted.status_code == 201 and "1 member" in posted.get_json()["message"]
+    overview = client.get("/api/admin/overview").get_json()
+    assert overview["members"] == 1 and overview["announcements"][0]["title"] == "Water main"
+    update_id = overview["announcements"][0]["id"]
+    assert client.post(f"/api/admin/announcements/{update_id}/archive", headers=FETCH).status_code == 200
+    assert client.get("/api/updates").get_json() == []
+
+
+def test_admin_grants_and_revokes_the_reviewer_role(client, monkeypatch):
+    sign_up(client)
+    admin_sign_in(client, monkeypatch)
+    found = client.get("/api/admin/members?q=ana").get_json()
+    assert found == [{"name": "Ana Ruiz", "email": "ana@example.com", "role": "member"}]
+    made = client.post("/api/admin/members/role", json={"email": "ANA@example.com", "role": "reviewer"},
+                       headers=FETCH)
+    assert made.get_json()["role"] == "reviewer"
+    assert client.get("/api/admin/overview").get_json()["reviewers"] == 1
+    bad = client.post("/api/admin/members/role", json={"email": "ana@example.com", "role": "admin"}, headers=FETCH)
+    assert bad.status_code == 400
+    missing = client.post("/api/admin/members/role", json={"email": "x@example.com", "role": "member"},
+                          headers=FETCH)
+    assert missing.status_code == 404

@@ -17,7 +17,10 @@ async function submit(
   try {
     return await communityRequest<{ message?: string }>(path, { body });
   } catch (failure) {
-    setResult({ ok: false, text: failure instanceof Error ? failure.message : "Please try again." });
+    setResult({
+      ok: false,
+      text: failure instanceof Error ? failure.message : "Please try again.",
+    });
     return null;
   } finally {
     setBusy(false);
@@ -70,7 +73,11 @@ export function ResetPasswordForm({ token }: { readonly token: string }) {
 
   return (
     <div className="max-w-prose space-y-5">
-      <form onSubmit={onSubmit} aria-label="Choose a new password" className="af-panel space-y-4 p-5">
+      <form
+        onSubmit={onSubmit}
+        aria-label="Choose a new password"
+        className="af-panel space-y-4 p-5"
+      >
         <TextField
           prefix="reset"
           name="password"
