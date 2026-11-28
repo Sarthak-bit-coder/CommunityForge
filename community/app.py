@@ -3,6 +3,7 @@ from functools import wraps
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -149,6 +150,10 @@ class User(db.Model):
     telegram_chat_id = db.Column(db.String(32), nullable=True)
     telegram_link_code = db.Column(db.String(32), nullable=True)
     notify_telegram = db.Column(db.Boolean, default=False)
+    # CommunityForge single sign-in: the id the Routes app knows this account by, and its role
+    # there ("member", or "reviewer" once an admin grants it).
+    routes_id = db.Column(db.String(36), nullable=True, unique=True)
+    role = db.Column(db.String(20), default='member')
 
     @property
     def first_name(self):
@@ -226,7 +231,8 @@ def ensure_schema():
                  ("notify_sms", "BOOLEAN DEFAULT 0"), ("notify_whatsapp", "BOOLEAN DEFAULT 0"),
                  ("password_hash", "VARCHAR(256)"), ("google_sub", "VARCHAR(64)"),
                  ("telegram_chat_id", "VARCHAR(32)"), ("telegram_link_code", "VARCHAR(32)"),
-                 ("notify_telegram", "BOOLEAN DEFAULT 0")],
+                 ("notify_telegram", "BOOLEAN DEFAULT 0"), ("routes_id", "VARCHAR(36)"),
+                 ("role", "VARCHAR(20) DEFAULT 'member'")],
         "report": [("category", "VARCHAR(30)"), ("source", "VARCHAR(20) DEFAULT 'community'"),
                    ("source_url", "VARCHAR(500)"), ("source_name", "VARCHAR(120)"),
                    ("created_at", "DATETIME"), ("resolved_at", "DATETIME"),
@@ -1559,7 +1565,67 @@ def user_json(user):
     return {"name": user.name, "email": user.email, "zip": user.zip, "phone": user.phone,
             "notify_email": bool(user.notify_email), "notify_sms": bool(user.notify_sms),
             "notify_whatsapp": bool(user.notify_whatsapp), "notify_telegram": bool(user.notify_telegram),
-            "telegram_connected": bool(user.telegram_chat_id), "has_password": bool(user.password_hash)}
+            "telegram_connected": bool(user.telegram_chat_id), "has_password": bool(user.password_hash),
+            "role": user.role or 'member'}
+
+
+# ---------------------------------------------------------------- single sign-in for Routes
+# The Routes API (FastAPI) has no accounts of its own. It trusts a short-lived token this service
+# signs with the shared ROUTES_SSO_SECRET, sent as the HttpOnly `cf_routes` cookie on /api paths
+# (the web app proxies both services from one origin). Format: base64url(json).base64url(hmac).
+
+ROUTES_COOKIE = 'cf_routes'
+ROUTES_TOKEN_SECONDS = 8 * 60 * 60
+# Responses that (re)issue the cookie, so a role an admin just granted shows up on the next load.
+ROUTES_REFRESH_PATHS = {'/api/me', '/api/login', '/api/signup', '/api/reset', '/api/google/finish',
+                        '/api/admin/login'}
+
+
+def _b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+def sign_routes_token(subject, roles, secret, now=None):
+    payload = _b64(json.dumps({"sub": subject, "roles": sorted(roles),
+                               "exp": int((now or time.time()) + ROUTES_TOKEN_SECONDS)},
+                              separators=(',', ':')).encode())
+    signature = _b64(hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest())
+    return f"{payload}.{signature}"
+
+
+def routes_identity():
+    """(routes id, roles) for whoever is signed in, or None. Admins sign in with an authenticator
+    code, not an account, so each admin name gets a stable id of its own."""
+    user, admin = current_user(), session.get('admin')
+    if not user and not admin:
+        return None
+    roles = set()
+    if user and user.role == 'reviewer':
+        roles.add('reviewer')
+    if admin:
+        roles.add('admin')
+    if user:
+        if not user.routes_id:
+            user.routes_id = str(uuid.uuid4())
+            db.session.commit()
+        return user.routes_id, roles
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"communityforge-admin:{admin}")), roles
+
+
+@app.after_request
+def keep_routes_cookie(response):
+    secret = os.environ.get('ROUTES_SSO_SECRET', '')
+    if not secret or not (request.path.startswith('/api/') or request.path.startswith('/auth/')):
+        return response
+    has_cookie = ROUTES_COOKIE in request.cookies
+    identity = routes_identity()
+    if identity and (request.path in ROUTES_REFRESH_PATHS or not has_cookie):
+        response.set_cookie(ROUTES_COOKIE, sign_routes_token(identity[0], identity[1], secret),
+                            max_age=ROUTES_TOKEN_SECONDS, httponly=True, samesite='Strict', path='/api',
+                            secure=os.environ.get('PUBLIC_BASE_URL', '').startswith('https://'))
+    elif not identity and has_cookie:
+        response.delete_cookie(ROUTES_COOKIE, path='/api')
+    return response
 
 
 def item_json(item, viewer=None):

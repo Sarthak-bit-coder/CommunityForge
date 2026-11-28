@@ -312,3 +312,42 @@ def test_google_problems_return_to_the_web_account_page(client, monkeypatch):
     monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
     start_google(client)
     assert client.get("/auth/google/callback?state=wrong&code=abc").location == "/account?google=cancelled"
+
+
+def routes_cookie(client):
+    cookie = client.get_cookie("cf_routes", path="/api")
+    return cookie.value if cookie else None
+
+
+def routes_payload(token):
+    import base64
+    import json
+    part = token.split(".", 1)[0]
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+
+def test_routes_single_sign_in_cookie_follows_the_account(client, monkeypatch):
+    monkeypatch.setenv("ROUTES_SSO_SECRET", "shared-test-secret")
+    sign_up(client)
+    token = routes_cookie(client)
+    member = routes_payload(token)
+    assert member["roles"] == [] and len(member["sub"]) == 36
+
+    # An admin grants the reviewer role; the next /api/me reissues the cookie with it.
+    with community.app.app_context():
+        user = community.User.query.filter_by(email="ana@example.com").first()
+        user.role = "reviewer"
+        community.db.session.commit()
+    me = client.get("/api/me").get_json()
+    assert me["user"]["role"] == "reviewer"
+    reviewer = routes_payload(routes_cookie(client))
+    assert reviewer["roles"] == ["reviewer"] and reviewer["sub"] == member["sub"]
+
+    client.post("/api/logout", headers=FETCH)
+    assert routes_cookie(client) is None
+
+
+def test_no_routes_cookie_without_the_shared_secret(client, monkeypatch):
+    monkeypatch.delenv("ROUTES_SSO_SECRET", raising=False)
+    sign_up(client)
+    assert routes_cookie(client) is None

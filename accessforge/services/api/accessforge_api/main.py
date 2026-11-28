@@ -39,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             config.reviewer_keys.get_secret_value()
         )
         app.state.reviewer_cookie_secure = config.reviewer_cookie_secure
+        sso_secret = config.routes_sso_secret.get_secret_value()
+        app.state.sso_secret = sso_secret.encode() if sso_secret else None
         app.state.trusted_proxies = parse_proxy_ips(config.trusted_proxy_ips)
         start_precompute(engine)
         try:
@@ -60,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.plan_limiter = ReportLimiter(PLANS_PER_WINDOW)
     app.state.sign_in_limiter = ReportLimiter()
     app.state.trusted_proxies = frozenset[str]()
+    app.state.sso_secret = None
     app.state.feedback_limiter = ReportLimiter(FEEDBACK_PER_WINDOW)
 
     @app.middleware("http")

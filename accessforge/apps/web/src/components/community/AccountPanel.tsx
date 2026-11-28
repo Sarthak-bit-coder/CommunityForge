@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { INPUT_CLASS } from "@/components/report/ReportField";
+import { Badge } from "@/components/ui/Badge";
 import { communityRequest, type Member, type Session } from "@/lib/community-api";
 import { useCommunity } from "./useCommunity";
 
@@ -256,8 +257,36 @@ export function AccountPanel({ googleProblem }: { readonly googleProblem?: strin
       </div>
     );
 
+  const isReviewer = user.role === "reviewer";
   return (
     <div className="max-w-prose space-y-6">
+      {/* One account for both apps: this is what it can do on the Routes side. */}
+      <section
+        aria-labelledby="routes-access-heading"
+        className="af-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5"
+      >
+        <div>
+          <h2 id="routes-access-heading" className="font-semibold text-ink">
+            Routes access
+          </h2>
+          <p className="mt-1 text-muted">
+            {isReviewer
+              ? "You can verify barrier reports and record repair steps."
+              : "You can report barriers. An admin can make you a reviewer."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <Badge
+            label={isReviewer ? "Reviewer" : "Member"}
+            tone={isReviewer ? "success" : "neutral"}
+          />
+          {isReviewer ? (
+            <Link href="/verify" className="af-link inline-flex min-h-11 items-center">
+              Open the verification queue
+            </Link>
+          ) : null}
+        </div>
+      </section>
       <form onSubmit={save} aria-label="Alert settings" className="af-panel space-y-4 p-5">
         <p className="text-muted">Signed in as {user.email}</p>
         <TextField

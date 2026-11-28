@@ -12,6 +12,8 @@ export type Member = {
   readonly notify_telegram: boolean;
   readonly telegram_connected: boolean;
   readonly has_password: boolean;
+  /** Role on the Routes side, shared through single sign-in. */
+  readonly role?: "member" | "reviewer";
 };
 
 export type Session = {

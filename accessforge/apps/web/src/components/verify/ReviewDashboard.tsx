@@ -1,58 +1,35 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { LiveReports } from "@/components/barriers/ReportsExplorer";
-import { fetchSession, signIn, signOut } from "@/lib/review-api";
+import { fetchAccess } from "@/lib/review-api";
 import { FieldChecklist, type FieldVisit } from "./FieldChecklist";
 import { ReviewForm } from "./ReviewForm";
 
-const BUTTON = "min-h-11 rounded-md border border-accent px-4 font-semibold disabled:opacity-60";
-
-/** Public visitors get the read-only queue; signed-in reviewers also get decisions. */
+/**
+ * Public visitors get the read-only queue; reviewers also get decisions. Reviewers sign in with
+ * their CommunityForge account (an admin grants the role), not a separate key.
+ */
 export function ReviewDashboard() {
-  const [reviewer, setReviewer] = useState<string | null>(null);
+  const [access, setAccess] = useState<"loading" | "reviewer" | "member" | "visitor">("loading");
+  const [reviewerId, setReviewerId] = useState<string | null>(null);
+  const reviewer = access === "reviewer" ? reviewerId : null;
   const [visits, setVisits] = useState<readonly FieldVisit[]>([]);
   const remove = (id: string) => setVisits((items) => items.filter((item) => item.id !== id));
-  const [key, setKey] = useState("");
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchSession(controller.signal)
-      .then((id) => {
-        if (!controller.signal.aborted) setReviewer(id);
+    fetchAccess(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setAccess(result.kind);
+        setReviewerId(result.kind === "reviewer" ? result.id : null);
       })
       .catch(() => undefined); // Aborted on unmount; the visitor stays read-only.
     return () => controller.abort();
   }, []);
-
-  async function handleSignIn(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    setIsBusy(true);
-    try {
-      setReviewer(await signIn(key));
-      setKey("");
-      setNotice("Signed in as a reviewer.");
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Sign-in failed.");
-    }
-    setIsBusy(false);
-  }
-
-  async function handleSignOut() {
-    setError("");
-    try {
-      await signOut();
-      setVisits([]);
-      setReviewer(null);
-      setNotice("Signed out.");
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Sign-out failed.");
-    }
-  }
 
   return (
     <>
@@ -64,52 +41,31 @@ export function ReviewDashboard() {
           {reviewer ? "Signed in as a reviewer" : "Read-only verification dashboard"}
         </h2>
         {reviewer ? (
-          <>
-            <p className="break-words">
-              Reviewer ID {reviewer}. Select a pending report to verify or reject it, or change the
-              status filter to record the next repair step for a verified report. Each decision is
-              recorded with your ID, your reason, and the time.
-            </p>
-            <button type="button" className={`${BUTTON} mt-3 bg-surface`} onClick={handleSignOut}>
-              Sign out
-            </button>
-          </>
+          <p className="break-words">
+            Reviewer ID {reviewer}. Select a pending report to verify or reject it, or change the
+            status filter to record the next repair step for a verified report. Each decision is
+            recorded with your ID, your reason, and the time. Sign out from{" "}
+            <Link href="/account" className="af-link">
+              Account
+            </Link>
+            .
+          </p>
+        ) : access === "member" ? (
+          <p>
+            You are signed in, but your account doesn&apos;t have reviewer access yet. An admin can
+            grant it from the Admin page. Until then you can inspect reports here.
+          </p>
         ) : (
           <>
             <p>
-              Anyone can inspect reports here. Only signed-in reviewers can verify or reject them,
-              so approve and reject controls are hidden until you sign in.
+              Anyone can inspect reports here. Only reviewers can verify or reject them, so approve
+              and reject controls are hidden until a reviewer signs in.
             </p>
-            <form onSubmit={handleSignIn} className="mt-3 flex flex-wrap items-end gap-3">
-              <div>
-                <label htmlFor="reviewer-key" className="block font-medium">
-                  Reviewer access key
-                </label>
-                <input
-                  id="reviewer-key"
-                  type="password"
-                  autoComplete="off"
-                  required
-                  className="mt-1 min-h-11 w-64 max-w-full rounded border border-control bg-surface p-2"
-                  value={key}
-                  onChange={(event) => setKey(event.target.value)}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isBusy || !key}
-                className={`${BUTTON} bg-accent text-surface`}
-              >
-                Sign in
-              </button>
-            </form>
+            <Link href="/account" className="af-button-primary mt-3">
+              Sign in with your CommunityForge account
+            </Link>
           </>
         )}
-        {error ? (
-          <p role="alert" className="mt-3 font-medium">
-            {error}
-          </p>
-        ) : null}
         <p className="mt-3">
           Pending reports await verification. Verified reports have been confirmed by a reviewer.
           Rejected reports were not accepted by a reviewer. Verified barriers then move through

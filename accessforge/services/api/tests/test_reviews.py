@@ -219,7 +219,10 @@ def test_session_cookie_is_http_only_strict_and_rejects_cross_site_writes() -> N
     ):
         signed_in = client.post("/reviewer/session", json={"key": REVIEWER_KEY})
         assert signed_in.status_code == 200
-        assert signed_in.json()["data"] == {"reviewer_id": str(REVIEWER_ID)}
+        assert signed_in.json()["data"] == {
+            "reviewer_id": str(REVIEWER_ID),
+            "roles": ["reviewer"],
+        }
         cookie = signed_in.headers["set-cookie"].lower()
         assert all(flag in cookie for flag in ("httponly", "secure", "samesite=strict"))
         assert REVIEWER_KEY not in signed_in.text

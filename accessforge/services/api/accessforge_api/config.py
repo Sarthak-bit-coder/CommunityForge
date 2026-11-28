@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Comma-separated reviewer-uuid:sha256-hex pairs. Empty means nobody can review.
     reviewer_keys: SecretStr = SecretStr("")
+    # Shared with the community service, which signs CommunityForge single sign-in tokens.
+    # Empty turns single sign-in off (only reviewer keys work).
+    routes_sso_secret: SecretStr = SecretStr("")
     # Disable only for local HTTP development in browsers that drop Secure cookies.
     reviewer_cookie_secure: bool = True
     # Comma-separated proxy IPs whose rightmost X-Forwarded-For entry is trusted.

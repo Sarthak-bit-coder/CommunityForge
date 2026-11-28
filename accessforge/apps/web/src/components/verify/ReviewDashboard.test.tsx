@@ -27,7 +27,7 @@ const review = {
   reviewed_at: "2026-11-16T13:00:00Z",
 };
 type Call = { url: string; method: string; body: unknown };
-let signedIn: boolean;
+let access: "reviewer" | "member" | "visitor";
 let reviews: unknown[];
 let reviewStatus: number;
 let calls: Call[];
@@ -44,7 +44,7 @@ function reply(data: unknown, status = 200) {
 
 beforeEach(() => {
   resetFakeMaplibre();
-  signedIn = false;
+  access = "visitor";
   reviews = [];
   reviewStatus = 201;
   calls = [];
@@ -55,17 +55,14 @@ beforeEach(() => {
       const method = init.method ?? "GET";
       const body = init.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, method, body });
-      if (url === "/api/reviewer/session") {
-        if (method === "POST") {
-          if (body.key !== "right-key") return Promise.resolve(reply(null, 401));
-          signedIn = true;
-        }
-        if (method === "DELETE") {
-          signedIn = false;
-          return Promise.resolve(reply(null, 204));
-        }
-        return Promise.resolve(signedIn ? reply({ reviewer_id: REVIEWER }) : reply(null, 401));
-      }
+      // The account's single sign-in cookie decides: reviewer 200, member 403, visitor 401.
+      if (url === "/api/reviewer/session")
+        return Promise.resolve(
+          access === "reviewer"
+            ? reply({ reviewer_id: REVIEWER, roles: ["reviewer"] })
+            : reply(null, access === "member" ? 403 : 401),
+        );
+      const signedIn = access === "reviewer";
       if (url.endsWith("/reviews"))
         return Promise.resolve(
           method === "POST"
@@ -79,9 +76,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** As a signed-in reviewer (set access first), open the report. */
 async function signInAndOpenReport(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByLabelText("Reviewer access key"), "right-key");
-  await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { name: "Signed in as a reviewer" });
   // The queue opens on pending reports; reviewers switch the filter to reach repair steps.
   if (reportState !== "unverified")
@@ -92,7 +88,7 @@ async function signInAndOpenReport(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole("region", { name: `Report ${report.id}` });
 }
 
-it("hides decisions from visitors and refuses a wrong key", async () => {
+it("hides decisions from visitors and sends them to sign in with their account", async () => {
   const user = userEvent.setup();
   const { container } = render(<ReviewDashboard />);
   await user.click(
@@ -102,11 +98,10 @@ it("hides decisions from visitors and refuses a wrong key", async () => {
   expect(screen.queryByRole("button", { name: /verify report|reject report/i })).toBeNull();
   expect(calls.some((call) => call.url.endsWith("/reviews"))).toBe(false);
 
-  const key = screen.getByLabelText("Reviewer access key");
-  expect(key).toHaveAttribute("type", "password");
-  await user.type(key, "wrong-key");
-  await user.click(screen.getByRole("button", { name: "Sign in" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("That access key was not accepted.");
+  expect(
+    screen.getByRole("link", { name: "Sign in with your CommunityForge account" }),
+  ).toHaveAttribute("href", "/account");
+  expect(screen.queryByLabelText(/access key/i)).toBeNull();
   expect(screen.getByRole("heading", { name: "Read-only verification dashboard" })).toBeVisible();
   await waitFor(() => expect(fakeMapControl.instances).toHaveLength(1));
   act(() => fakeMapControl.instances[0].emit("load"));
@@ -115,6 +110,7 @@ it("hides decisions from visitors and refuses a wrong key", async () => {
 
 it("lets a signed-in reviewer verify a pending report with a required reason", async () => {
   const user = userEvent.setup();
+  access = "reviewer";
   const { container } = render(<ReviewDashboard />);
   const detail = await signInAndOpenReport(user);
   expect(await within(detail).findByText(/No review has been recorded/)).toBeInTheDocument();
@@ -141,6 +137,7 @@ it("rejects a report, shows audit history, and explains an already-reviewed conf
   const user = userEvent.setup();
   reviews = [review];
   reviewStatus = 409;
+  access = "reviewer";
   render(<ReviewDashboard />);
   const detail = await signInAndOpenReport(user);
   expect(await within(detail).findByText(/Reason: Checked on site/)).toBeInTheDocument();
@@ -160,6 +157,7 @@ it.each([
 ])("offers only the next repair step for a %s report", async (state, action, decision, message) => {
   const user = userEvent.setup();
   reportState = state;
+  access = "reviewer";
   const { container } = render(<ReviewDashboard />);
   const detail = await signInAndOpenReport(user);
   expect(within(detail).queryByRole("button", { name: /verify report|reject report/i })).toBeNull();
@@ -176,26 +174,33 @@ it.each([
 it("shows no further steps for a resolved report", async () => {
   const user = userEvent.setup();
   reportState = "resolved";
+  access = "reviewer";
   render(<ReviewDashboard />);
   const detail = await signInAndOpenReport(user);
   expect(await within(detail).findByText(/No further steps remain/)).toBeInTheDocument();
   expect(within(detail).queryByRole("textbox")).toBeNull();
 });
 
-it("restores an existing session and signs out back to read-only", async () => {
-  signedIn = true;
-  const user = userEvent.setup();
+it("restores a reviewer from the account session and points sign-out to Account", async () => {
+  access = "reviewer";
   render(<ReviewDashboard />);
   expect(await screen.findByText(new RegExp(`Reviewer ID ${REVIEWER}`))).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(await screen.findByText("Signed out.")).toBeInTheDocument();
-  expect(screen.getByLabelText("Reviewer access key")).toHaveValue("");
+  expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
 });
 
-it("prints selected visits without report text, removes entries and clears them on sign-out", async () => {
+it("tells a signed-in member without the role that an admin can grant it", async () => {
+  access = "member";
+  render(<ReviewDashboard />);
+  expect(await screen.findByText(/doesn't have reviewer access yet/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Sign in with your CommunityForge/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /verify report|reject report/i })).toBeNull();
+});
+
+it("prints selected visits without report text and removes entries", async () => {
   const user = userEvent.setup();
   const print = vi.fn();
   vi.stubGlobal("print", print);
+  access = "reviewer";
   render(<ReviewDashboard />);
   expect(screen.queryByRole("region", { name: "Field visit checklist" })).toBeNull();
   const detail = await signInAndOpenReport(user);
@@ -210,7 +215,4 @@ it("prints selected visits without report text, removes entries and clears them 
   expect(print).toHaveBeenCalledOnce();
   await user.click(within(checklist).getByRole("button", { name: /Remove report/ }));
   expect(within(checklist).queryByRole("listitem")).toBeNull();
-  await user.click(add);
-  await user.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(screen.queryByRole("region", { name: "Field visit checklist" })).toBeNull();
 });
