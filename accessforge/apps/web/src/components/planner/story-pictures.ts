@@ -3,7 +3,7 @@
 // stay large and colours carry the meaning, backed by the caption text beside the picture.
 
 export const IMAGE = { width: 1200, height: 800 } as const;
-export const GROUND_COLOR = "#f2f4f7";
+export const GROUND_COLOR = "#f6f7f9";
 
 type Context = CanvasRenderingContext2D;
 type Point = readonly [number, number];

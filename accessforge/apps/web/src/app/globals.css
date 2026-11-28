@@ -6,18 +6,19 @@
  * Existing token names are kept so components keep resolving them.
  */
 @theme {
-  /* Cool paper, deep ink, street-paint teal. Ratios: ink 15.7:1, muted 7.0:1, accent 5.8:1 on canvas. */
-  --color-canvas: #f2f4f7;
+  /* Crisp & trustworthy: off-white paper, navy ink, muted gray, one bold blue accent.
+     Ratios on canvas: ink 15.4:1, muted 6.0:1, accent 6.3:1. */
+  --color-canvas: #f6f7f9;
   --color-surface: #ffffff;
-  --color-ink: #0d1b2e;
-  --color-muted: #475467;
-  --color-line: #dde3ea;
-  --color-control: #7b8698;
-  --color-accent: #0a6b62;
-  --color-accent-hover: #075049;
-  --color-accent-soft: #e2f2ef;
-  /* Decorative only (route marks, rules): never text on light surfaces. 10.3:1 on ink. */
-  --color-marker: #f2c230;
+  --color-ink: #0f1f38;
+  --color-muted: #52606d;
+  --color-line: #e1e5ea;
+  --color-control: #828d9c;
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e40af;
+  --color-accent-soft: #e7eefc;
+  /* Lighter tint of the accent for marks and rules: never text on light surfaces. 5.1:1 on ink. */
+  --color-marker: #4f8ff7;
   --color-success: #1d6a38;
   --color-success-soft: #e7f4ec;
   --color-warning: #8a4a00;
@@ -26,12 +27,12 @@
   --color-modeled: #5a3ea6;
   --color-modeled-soft: #efebfa;
   /* Ink sidebar. Text pairings: sidebar-ink 16.2:1, sidebar-muted 8.9:1 on sidebar. */
-  --color-sidebar: #0b1626;
-  --color-sidebar-raised: #172539;
+  --color-sidebar: #0c1a30;
+  --color-sidebar-raised: #1a2b46;
   --color-sidebar-ink: #eef2f8;
   --color-sidebar-muted: #a9b6cc;
   /* Non-text indicator on the sidebar (≥ 3:1). */
-  --color-sidebar-accent: #f2c230;
+  --color-sidebar-accent: #60a5fa;
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-heading), ui-serif, Georgia, serif;
 
@@ -130,7 +131,7 @@ body {
 @utility af-pop {
   animation: af-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
   &::backdrop {
-    background: rgb(11 22 38 / 0.55);
+    background: rgb(12 26 48 / 0.55);
     animation: af-fade 0.2s ease-out both;
   }
 }
@@ -223,7 +224,7 @@ body {
     }
     /* Bold phrases get a street-paint highlighter stroke as they scroll into view. */
     :where(main:not(:has([data-page="overview"]))) :where(strong) {
-      background: linear-gradient(rgb(242 194 48 / 0.45), rgb(242 194 48 / 0.45)) no-repeat 0 88% /
+      background: linear-gradient(rgb(59 130 246 / 0.22), rgb(59 130 246 / 0.22)) no-repeat 0 88% /
         100% 0.55em;
       box-decoration-break: clone;
       @supports (animation-timeline: view()) {
@@ -255,12 +256,12 @@ body {
   background:
     radial-gradient(
       28rem circle at var(--glow-x, 70%) var(--glow-y, 30%),
-      rgb(10 107 98 / 0.22),
+      rgb(29 78 216 / 0.16),
       transparent 70%
     ),
     radial-gradient(
       22rem circle at calc(100% - var(--glow-x, 70%)) calc(100% - var(--glow-y, 30%)),
-      rgb(242 194 48 / 0.2),
+      rgb(130 141 156 / 0.18),
       transparent 70%
     );
 }
@@ -319,7 +320,7 @@ body {
 /* Native select with a drawn chevron; keeps the platform's accessible picker. */
 @utility af-select {
   @apply min-h-11 w-full appearance-none rounded-lg border border-control bg-surface py-2 pr-10 pl-3 text-base font-normal text-ink shadow-sm transition-colors duration-150 hover:border-ink;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2314213d' stroke-width='2'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230f1f38' stroke-width='2'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
   background-size: 1rem;
@@ -339,7 +340,7 @@ body {
   font-size: 0.75rem;
 }
 @utility af-button-primary {
-  @apply af-button bg-ink text-surface hover:bg-accent;
+  @apply af-button bg-accent text-surface hover:bg-accent-hover;
 }
 @utility af-button-secondary {
   @apply af-button border border-control bg-surface text-ink hover:border-ink;
