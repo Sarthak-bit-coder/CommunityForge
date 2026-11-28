@@ -96,6 +96,15 @@ describe("AppShell", () => {
     expect(screen.getByText(/not an official inspection/)).toBeInTheDocument();
     expect(screen.getByText(/cannot tell you whether a path is safe/)).toBeInTheDocument();
   });
+
+  it("shows neighborhood notes, not barrier notes, on community pages", () => {
+    pathname.current = "/lost-found";
+    render(<AppShell>content</AppShell>);
+
+    expect(screen.getByText(/In an emergency, call 911/)).toBeInTheDocument();
+    expect(screen.queryByText(/not an official inspection/)).toBeNull();
+    expect(screen.queryByText(/modeled estimates/)).toBeNull();
+  });
 });
 
 describe.each([
