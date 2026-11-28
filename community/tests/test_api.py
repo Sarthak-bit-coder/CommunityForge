@@ -408,3 +408,36 @@ def test_pilot_counts_are_public_and_carry_no_personal_data(client):
     assert data["incidents"]["total"] == 0 and data["lost_found"]["lost_open"] == 0
     assert "ana@example.com" not in str(data) and "Ana" not in str(data)
     assert set(data["news"]["sources"]) >= {"google"}
+
+
+def test_news_covers_fremont_before_anyone_signs_up(client, monkeypatch):
+    monkeypatch.delenv("NEWS_DEFAULT_ZIPS", raising=False)
+    with community.app.app_context():
+        assert community.news_zips() == ["94536", "94538", "94539", "94555"]
+    sign_up(client)  # ZIP 94110
+    monkeypatch.setenv("NEWS_DEFAULT_ZIPS", "")
+    with community.app.app_context():
+        assert community.news_zips() == ["94110"]
+
+
+def test_gdelt_keeps_only_headlines_about_the_city(monkeypatch):
+    import news
+
+    class Reply:
+        text = ""
+
+        @staticmethod
+        def json():
+            return {"articles": [
+                {"url": "https://a.example/1", "title": "Fire closes Fremont Blvd", "domain": "a.example"},
+                {"url": "https://b.example/2", "title": "Oakland council meets", "domain": "b.example"},
+            ]}
+
+    seen = {}
+    monkeypatch.setattr(news, "_get", lambda url, **kw: seen.update(kw["params"]) or Reply())
+    monkeypatch.setenv("NEWS_GDELT", "1")
+    found = news.gdelt("Fremont", "California")
+    assert [a["title"] for a in found] == ["Fire closes Fremont Blvd"]
+    assert '"Fremont"' in seen["query"] and seen["format"] == "json"
+    monkeypatch.setenv("NEWS_GDELT", "0")
+    assert news.gdelt("Fremont", "California") == [] and news.sources_status()["gdelt"] is False

@@ -1402,9 +1402,21 @@ def admin_ai_test():
 
 # ---------------------------------------------------------------- local news
 
+# ZIP codes the news check always covers, even before anyone signs up (default: Fremont, CA,
+# the pilot city). Set NEWS_DEFAULT_ZIPS= (empty) to check only members' ZIP codes.
+DEFAULT_NEWS_ZIPS = "94536,94538,94539,94555"
+
+
+def news_zips():
+    """Every ZIP the news check covers: the default area plus each member's ZIP."""
+    defaults = os.environ.get('NEWS_DEFAULT_ZIPS', DEFAULT_NEWS_ZIPS)
+    members = {z for (z,) in db.session.query(User.zip).distinct() if z}
+    return sorted(members | {z.strip() for z in defaults.split(',') if z.strip()})
+
+
 def poll_news():
-    """Fetch news for every member ZIP, create reports for incidents, resolve finished ones."""
-    zips = sorted({z for (z,) in db.session.query(User.zip).distinct() if z})
+    """Fetch news for every covered ZIP, create reports for incidents, resolve finished ones."""
+    zips = news_zips()
     areas = {}
     for z in zips:
         info = geo.zip_info(z)
