@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OverviewPage from "@/app/page";
+import HomePage from "@/app/page";
 import AccessibilityPage from "@/app/accessibility/page";
 import PilotPage from "@/app/pilot/page";
 import PlannerPage from "@/app/planner/page";
@@ -39,7 +39,7 @@ describe("AppShell", () => {
       "aria-current",
       "page",
     );
-    expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
   it("shows only the Community side's pages on a community page", () => {
@@ -73,6 +73,7 @@ describe("AppShell", () => {
 
   it("returns focus to the menu button when Escape closes the menu from a link", async () => {
     // Arrange
+    pathname.current = "/barriers";
     const user = userEvent.setup();
     render(<AppShell>content</AppShell>);
     const menuButton = screen.getByRole("button", { name: "Menu" });
@@ -97,6 +98,16 @@ describe("AppShell", () => {
     expect(screen.getByText(/cannot tell you whether a path is safe/)).toBeInTheDocument();
   });
 
+  it("lists only Home on the home page, with neither app marked current", () => {
+    render(<AppShell>content</AppShell>);
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).queryByRole("link", { name: "Barriers" })).toBeNull();
+    const sections = within(nav).getByRole("list", { name: "Sections" });
+    expect(within(sections).getByRole("link", { name: "Routes" })).not.toHaveAttribute("aria-current");
+  });
+
   it("shows neighborhood notes, not barrier notes, on community pages", () => {
     pathname.current = "/lost-found";
     render(<AppShell>content</AppShell>);
@@ -108,7 +119,7 @@ describe("AppShell", () => {
 });
 
 describe.each([
-  ["overview", "/", OverviewPage],
+  ["home", "/", HomePage],
   ["demo reporting", "/report", ReportPage],
   ["verification queue", "/verify", VerifyPage],
   ["repair planner", "/planner", PlannerPage],

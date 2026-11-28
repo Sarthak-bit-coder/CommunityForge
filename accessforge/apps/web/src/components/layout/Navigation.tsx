@@ -7,10 +7,9 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MotionRoot } from "@/components/motion/MotionRoot";
 import { MOTION_EXIT_TRANSITION, MOTION_SPRING } from "@/components/motion/motion-tokens";
 import {
-  GROUP_SECTION,
-  NAV_GROUPS,
   NAV_ITEMS,
   NAV_SECTIONS,
+  groupsFor,
   isCurrentPath,
   sectionFor,
   type NavGroup,
@@ -163,8 +162,7 @@ function SectionSwitch({
 }
 
 function NavGroups(props: NavListProps) {
-  const section = sectionFor(props.pathname);
-  return NAV_GROUPS.filter((group) => GROUP_SECTION[group] === section).map((group, index) => (
+  return groupsFor(sectionFor(props.pathname)).map((group, index) => (
     <NavSection key={group} group={group} isFirst={index === 0} {...props} />
   ));
 }
@@ -178,7 +176,7 @@ function NavSection({
 }: NavListProps & { readonly group: NavGroup; readonly isFirst: boolean }) {
   const items = NAV_ITEMS.filter((item) => item.group === group);
   const headingId = `${idPrefix}-group-${group.toLowerCase().replaceAll(" ", "-")}`;
-  // The Start group is the overview alone; a visible label there would be noise.
+  // The Start group is the home link alone; a visible label there would be noise.
   const isStart = group === "Start";
   return (
     <div className={isFirst ? "" : "mt-5"}>

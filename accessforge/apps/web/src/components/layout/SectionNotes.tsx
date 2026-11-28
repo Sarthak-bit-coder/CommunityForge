@@ -1,7 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { COMMUNITY_DISCLAIMERS, DISCLAIMERS, SECTION_TAGLINE } from "@/lib/disclaimers";
+import {
+  COMMUNITY_DISCLAIMERS,
+  DISCLAIMERS,
+  HOME_DISCLAIMERS,
+  SECTION_TAGLINE,
+} from "@/lib/disclaimers";
 import { sectionFor } from "@/lib/navigation";
 
 // The shell's small print follows the side the visitor is on, so Community pages never
@@ -11,8 +16,9 @@ export function SectionTagline({ className }: { readonly className: string }) {
 }
 
 export function SectionDisclaimers() {
+  const area = sectionFor(usePathname() ?? "/");
   const notes =
-    sectionFor(usePathname() ?? "/") === "community" ? COMMUNITY_DISCLAIMERS : DISCLAIMERS;
+    area === "community" ? COMMUNITY_DISCLAIMERS : area === "home" ? HOME_DISCLAIMERS : DISCLAIMERS;
   return (
     <ol className="mt-4 space-y-3 text-sm leading-relaxed text-muted">
       {notes.map((text, index) => (

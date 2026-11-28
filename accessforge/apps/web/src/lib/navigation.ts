@@ -14,6 +14,8 @@ export const NAV_SECTIONS = [
   },
 ] as const;
 export type NavSectionId = (typeof NAV_SECTIONS)[number]["id"];
+/** Where a page sits: one of the two apps, or the shared home page. */
+export type NavArea = NavSectionId | "home";
 
 export const NAV_GROUPS = [
   "Start",
@@ -25,9 +27,9 @@ export const NAV_GROUPS = [
 ] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
-/** Which section's sidebar shows each group. */
-export const GROUP_SECTION: Record<NavGroup, NavSectionId> = {
-  Start: "routes",
+/** Which section's sidebar shows each group ("all": every sidebar). */
+export const GROUP_SECTION: Record<NavGroup, NavSectionId | "all"> = {
+  Start: "all",
   Neighborhood: "community",
   You: "community",
   Barriers: "routes",
@@ -48,9 +50,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/",
     group: "Start",
-    label: "Overview",
-    description: "What AccessForge does and what works today.",
-    heading: "Fix the barriers that reconnect the most routes",
+    label: "Home",
+    description: "Both apps in one place: neighborhood alerts, and sidewalk repairs that reconnect routes.",
+    heading: "Your neighborhood and its sidewalks, in one place",
   },
   {
     href: "/barriers",
@@ -142,11 +144,20 @@ export function findNavItem(href: string): NavItem {
   return item;
 }
 
-/** The section a page belongs to; pages outside the list (and section homes) fall back sensibly. */
-export function sectionFor(pathname: string): NavSectionId {
+/** The area a page belongs to; pages outside the list (and section homes) fall back sensibly. */
+export function sectionFor(pathname: string): NavArea {
+  if (pathname === "/") return "home";
   if (isCurrentPath(pathname, "/community")) return "community";
-  const item = NAV_ITEMS.find((candidate) => isCurrentPath(pathname, candidate.href));
-  return item ? GROUP_SECTION[item.group] : "routes";
+  const item = NAV_ITEMS.find(
+    (candidate) => candidate.href !== "/" && isCurrentPath(pathname, candidate.href),
+  );
+  const area = item ? GROUP_SECTION[item.group] : "routes";
+  return area === "all" ? "routes" : area;
+}
+
+/** Groups listed in a sidebar: the shared Start group, then the area's own groups. */
+export function groupsFor(area: NavArea): NavGroup[] {
+  return NAV_GROUPS.filter((group) => GROUP_SECTION[group] === "all" || GROUP_SECTION[group] === area);
 }
 
 export function isCurrentPath(pathname: string, href: string): boolean {

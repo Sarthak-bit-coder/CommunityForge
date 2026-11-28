@@ -1,3 +1,4 @@
+import { AppDoors } from "@/components/home/AppDoors";
 import { HeroGlow } from "@/components/home/HeroGlow";
 import { HeroRoute } from "@/components/home/HeroRoute";
 import { BarrierBreakHeading } from "@/components/home/BarrierBreakHeading";
@@ -18,6 +19,7 @@ import { findNavItem } from "@/lib/navigation";
 
 const item = findNavItem("/");
 const ROUTE_WORD = "reconnect";
+const ROUTES_HEADING = "Fix the barriers that reconnect the most routes";
 
 // The headline reads as plain text to assistive tech; the drawn route is decorative.
 function HeroHeading({ text }: { readonly text: string }) {
@@ -99,7 +101,7 @@ function EvidenceKey() {
   return (
     <section
       aria-labelledby="evidence-heading"
-      className="af-rise mt-16 rounded-2xl border border-line bg-surface/70 p-5 [animation-delay:320ms] sm:p-6"
+      className="mt-16 rounded-2xl border border-line bg-surface/70 p-5 sm:p-6"
     >
       <h2 id="evidence-heading" className="text-sm font-bold text-ink">
         How to read what you see
@@ -133,35 +135,58 @@ const BUDGET_POINTS = [
 // The hero map's tiles come from here; connecting during HTML parse saves a round trip later.
 const TILE_ORIGIN = new URL(basemap(process.env.NEXT_PUBLIC_MAPTILER_KEY).styleUrl).origin;
 
-export default function OverviewPage() {
+export default function HomePage() {
   preconnect(TILE_ORIGIN, { crossOrigin: "anonymous" });
   return (
-    // data-page opts the Overview out of the lively text styles in globals.css.
+    // data-page opts the home page out of the lively text styles in globals.css.
     <div data-page="overview" className="flex flex-col">
       <ScrollProgress />
 
-      <section
-        aria-labelledby="home-heading"
-        className="relative isolate pt-6 pb-20 lg:pt-12 lg:pb-28"
-      >
+      {/* Home: what CommunityForge is, and a door into each app. */}
+      <section aria-labelledby="home-heading" className="relative isolate pt-6 pb-20 lg:pt-12 lg:pb-24">
         <HeroGlow />
+        <div className="mx-auto max-w-5xl lg:max-w-none">
+          <p className="af-eyebrow af-rise">CommunityForge · Fremont</p>
+          <h1
+            id="home-heading"
+            className="af-display af-rise mt-6 max-w-4xl text-[2.75rem] leading-[1] [animation-delay:80ms] sm:text-6xl lg:text-[4.75rem]"
+          >
+            {item.heading ?? item.label}
+          </h1>
+          <p className="af-rise mt-7 max-w-2xl text-lg leading-relaxed text-muted [animation-delay:160ms] sm:text-xl">
+            Two apps, one site. <strong className="font-semibold text-ink">Community</strong> tells
+            neighbors about incidents, lost and found items and local news.{" "}
+            <strong className="font-semibold text-ink">Routes</strong> helps planners choose the
+            sidewalk repairs that reconnect the most trips. Pick one to start.
+          </p>
+          <div className="mt-12">
+            <AppDoors />
+          </div>
+        </div>
+      </section>
+
+      {/* Routes: the AccessForge overview, now a section of the home page. */}
+      <section
+        aria-labelledby="routes-heading"
+        className="relative isolate border-t border-line pt-20 pb-20 lg:pt-28 lg:pb-28"
+      >
         <div className="mx-auto grid max-w-5xl items-center gap-14 lg:max-w-none lg:grid-cols-[1.1fr_1fr] lg:items-start lg:gap-16">
           {/* CSS entrance, not JS: the hero must paint before hydration (LCP, no-JS). */}
           {/* Top padding = map panel border + padding, so the eyebrow lines up with the map's top edge. */}
           <div className="lg:pt-[17px]">
-            <p className="af-eyebrow af-rise">Fremont pilot · Pedestrian access</p>
-            <h1
-              id="home-heading"
-              className="af-display af-rise mt-6 text-[2.75rem] leading-[1] [animation-delay:80ms] sm:text-6xl lg:text-[4.75rem]"
+            <p className="af-eyebrow">Routes · Fremont pilot · Pedestrian access</p>
+            <h2
+              id="routes-heading"
+              className="af-display mt-6 text-[2.5rem] leading-[1] sm:text-6xl lg:text-[4.25rem]"
             >
-              <HeroHeading text={item.heading ?? item.label} />
-            </h1>
-            <p className="af-rise mt-7 max-w-prose text-lg leading-relaxed text-muted [animation-delay:160ms] sm:text-xl">
+              <HeroHeading text={ROUTES_HEADING} />
+            </h2>
+            <p className="mt-7 max-w-prose text-lg leading-relaxed text-muted sm:text-xl">
               AccessForge helps planners see which sidewalk repairs would reconnect the most routes,
               and checks whether repairs worked. It is a research pilot, not an official inspection
               tool.
             </p>
-            <div className="af-rise mt-9 flex flex-wrap items-center gap-3 [animation-delay:240ms]">
+            <div className="mt-9 flex flex-wrap items-center gap-3">
               <MotionLink href="/report" className="af-button-primary">
                 Report a barrier
               </MotionLink>
@@ -170,7 +195,7 @@ export default function OverviewPage() {
               </MotionLink>
             </div>
           </div>
-          <div className="af-rise relative [animation-delay:200ms]">
+          <div className="relative">
             <span
               aria-hidden="true"
               className="absolute -inset-3 -z-10 rounded-[1.75rem] bg-[repeating-linear-gradient(135deg,var(--color-line)_0_1px,transparent_1px_10px)]"

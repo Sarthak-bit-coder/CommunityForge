@@ -22,7 +22,7 @@ describe("sectionFor", () => {
     expect(sectionFor("/routes")).toBe("routes");
     expect(sectionFor("/routes/analysis")).toBe("routes");
     expect(sectionFor("/report/track")).toBe("routes");
-    expect(sectionFor("/")).toBe("routes");
+    expect(sectionFor("/")).toBe("home");
   });
 });
 
