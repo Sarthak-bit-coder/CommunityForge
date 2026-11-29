@@ -63,9 +63,9 @@ export function AdminArea() {
         {session.configured ? null : (
           <Notice label="Admin sign-in is not set up" tone="warning">
             No admin is set up on this server yet. In <code>community/</code>, run{" "}
-            <code>python authenticator.py</code>, add the <code>ADMIN_TOTP_&lt;name&gt;</code> line
-            it prints to <code>.env</code>, scan the code into an authenticator app, and restart the
-            service.
+            <code>python authenticator.py YourName</code>. It adds your secret to <code>.env</code>{" "}
+            and saves a QR code in <code>instance/admin_qr/</code>. Scan it into an authenticator
+            app, then restart the service.
           </Notice>
         )}
         <form onSubmit={signIn} aria-label="Admin sign-in" className="af-panel space-y-4 p-5">
