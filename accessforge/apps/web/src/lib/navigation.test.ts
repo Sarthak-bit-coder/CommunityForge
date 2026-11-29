@@ -18,11 +18,16 @@ describe("sectionFor", () => {
   it("puts neighborhood pages under Community and the pilot pages under Routes", () => {
     expect(sectionFor("/community")).toBe("community");
     expect(sectionFor("/lost-found/item")).toBe("community");
-    expect(sectionFor("/account")).toBe("community");
+    expect(sectionFor("/community/pilot")).toBe("community");
+    expect(sectionFor("/notifications")).toBe("community");
+    // Shared pages belong to neither app.
+    expect(sectionFor("/account")).toBe("home");
+    expect(sectionFor("/admin")).toBe("home");
+    expect(sectionFor("/accessibility")).toBe("home");
     expect(sectionFor("/routes")).toBe("routes");
     expect(sectionFor("/routes/analysis")).toBe("routes");
     expect(sectionFor("/report/track")).toBe("routes");
-    expect(sectionFor("/")).toBe("routes");
+    expect(sectionFor("/")).toBe("home");
   });
 });
 

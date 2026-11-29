@@ -78,16 +78,37 @@ function json(body: unknown): RequestInit {
   };
 }
 
-/** The signed-in reviewer's ID, or null for a public visitor. */
-export async function fetchSession(signal: AbortSignal): Promise<string | null> {
+/**
+ * Routes access for whoever is signed in to CommunityForge: "reviewer" (reviewer or admin),
+ * "member" (signed in, but without the role) or "visitor". The account's sign-in sets an
+ * HTTP-only cookie the Routes API checks; this code never sees it.
+ */
+export type ReviewAccess =
+  { readonly kind: "reviewer"; readonly id: string } | { readonly kind: "member" | "visitor" };
+
+const FORBIDDEN = 403;
+
+export async function fetchAccess(signal: AbortSignal): Promise<ReviewAccess> {
   try {
-    const response = await call("/api/reviewer/session", "signed out", { signal });
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const response = await fetch("/api/reviewer/session", {
+      signal: AbortSignal.any([signal, timeout]),
+      cache: "no-store",
+    });
+    if (response.status === FORBIDDEN) return { kind: "member" };
+    if (!response.ok) return { kind: "visitor" };
     const id: unknown = (await response.json())?.data?.reviewer_id;
-    return typeof id === "string" ? id : null;
+    return typeof id === "string" ? { kind: "reviewer", id } : { kind: "visitor" };
   } catch (error) {
     if (signal.aborted) throw error;
-    return null;
+    return { kind: "visitor" };
   }
+}
+
+/** The signed-in reviewer's ID, or null for a public visitor. */
+export async function fetchSession(signal: AbortSignal): Promise<string | null> {
+  const access = await fetchAccess(signal);
+  return access.kind === "reviewer" ? access.id : null;
 }
 
 export async function signIn(key: string): Promise<string> {

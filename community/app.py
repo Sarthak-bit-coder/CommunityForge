@@ -3,6 +3,7 @@ from functools import wraps
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -149,6 +150,10 @@ class User(db.Model):
     telegram_chat_id = db.Column(db.String(32), nullable=True)
     telegram_link_code = db.Column(db.String(32), nullable=True)
     notify_telegram = db.Column(db.Boolean, default=False)
+    # CommunityForge single sign-in: the id the Routes app knows this account by, and its role
+    # there ("member", or "reviewer" once an admin grants it).
+    routes_id = db.Column(db.String(36), nullable=True, unique=True)
+    role = db.Column(db.String(20), default='member')
 
     @property
     def first_name(self):
@@ -226,7 +231,8 @@ def ensure_schema():
                  ("notify_sms", "BOOLEAN DEFAULT 0"), ("notify_whatsapp", "BOOLEAN DEFAULT 0"),
                  ("password_hash", "VARCHAR(256)"), ("google_sub", "VARCHAR(64)"),
                  ("telegram_chat_id", "VARCHAR(32)"), ("telegram_link_code", "VARCHAR(32)"),
-                 ("notify_telegram", "BOOLEAN DEFAULT 0")],
+                 ("notify_telegram", "BOOLEAN DEFAULT 0"), ("routes_id", "VARCHAR(36)"),
+                 ("role", "VARCHAR(20) DEFAULT 'member'")],
         "report": [("category", "VARCHAR(30)"), ("source", "VARCHAR(20) DEFAULT 'community'"),
                    ("source_url", "VARCHAR(500)"), ("source_name", "VARCHAR(120)"),
                    ("created_at", "DATETIME"), ("resolved_at", "DATETIME"),
@@ -512,24 +518,39 @@ def user_from_reset_token(token):
     return user
 
 
+def send_reset_link(email, link_for):
+    """Email a reset link if the address belongs to a member. Callers always answer the same way,
+    so the forgot form can't be used to find out who has an account."""
+    email = (email or '').strip().lower()
+    key = f"reset:{email}"
+    user = User.query.filter(db.func.lower(User.email) == email).first()
+    if not user or user.email == BOT_EMAIL or reset_limiter.blocked(key, f"reset-ip:{client_ip()}"):
+        return
+    reset_limiter.hit(key, f"reset-ip:{client_ip()}")
+    link = link_for(reset_token(user))
+    body = (f"Hi {user.first_name},\n\nSomeone (hopefully you) asked to reset your CommunityForge "
+            f"password. Choose a new one here:\n\n{link}\n\nThe link works for one hour. If you didn't "
+            f"ask for this, you can ignore this email.\n\n— CommunityForge")
+    if not notifications.email_configured(app):
+        # No email server yet: print the link so the site owner can pass it on.
+        notifications.log(f"[reset] email isn't set up; reset link for {user.email}: {link}")
+    notifications.dispatch(app, mail, [("email", user.email, "Reset your password", body)])
+
+
+def web_reset_link(token):
+    """Reset page in the web app (PUBLIC_BASE_URL), falling back to this service's own page."""
+    base = os.environ.get('PUBLIC_BASE_URL', '').rstrip('/')
+    if base:
+        return f"{base}/account/reset?token={token}"
+    return url_for('reset_page', token=token, _external=True)
+
+
 @app.route('/forgot', methods=['GET', 'POST'])
 def forgot_page():
     sent = False
     if request.method == 'POST':
-        email = (request.form.get('email') or '').strip().lower()
-        key = f"reset:{email}"
-        user = User.query.filter(db.func.lower(User.email) == email).first()
-        # Same answer whether or not the account exists, so this page can't be used to find members.
-        if user and user.email != BOT_EMAIL and not reset_limiter.blocked(key, f"reset-ip:{client_ip()}"):
-            reset_limiter.hit(key, f"reset-ip:{client_ip()}")
-            link = url_for('reset_page', token=reset_token(user), _external=True)
-            body = (f"Hi {user.first_name},\n\nSomeone (hopefully you) asked to reset your Neighborhood Watch "
-                    f"password. Choose a new one here:\n\n{link}\n\nThe link works for one hour. If you didn't "
-                    f"ask for this, you can ignore this email.\n\n— Neighborhood Watch")
-            if not notifications.email_configured(app):
-                # No email server yet: print the link so the site owner can pass it on.
-                notifications.log(f"[reset] email isn't set up; reset link for {user.email}: {link}")
-            notifications.dispatch(app, mail, [("email", user.email, "Reset your password", body)])
+        send_reset_link(request.form.get('email'),
+                        lambda token: url_for('reset_page', token=token, _external=True))
         sent = True
     return render_template('forgot.html', sent=sent)
 
@@ -710,17 +731,32 @@ GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
 def google_redirect_uri():
-    return url_for('google_callback', _external=True)
+    # Behind the web app, Google must return to the web app's address (it proxies /auth/google/*),
+    # so the session cookie stays on the site people use. Forwarded headers aren't trusted.
+    base = os.environ.get('PUBLIC_BASE_URL', '').rstrip('/')
+    return f"{base}/auth/google/callback" if base else url_for('google_callback', _external=True)
+
+
+def google_failed(message, reason):
+    """Send a failed or cancelled sign-in back to the page it started from."""
+    if session.pop('oauth_web', False):
+        return redirect(f"/account?google={reason}")
+    flash(message, "error")
+    return redirect(url_for('login_page'))
 
 
 @app.route('/auth/google')
 def google_login():
+    web = request.args.get('web') == '1'
     if not google_configured():
+        if web:
+            return redirect("/account?google=unavailable")
         flash("Sign in with Google isn't set up on this server yet.", "error")
         return redirect(url_for('login_page'))
     state = secrets.token_urlsafe(24)
     session['oauth_state'] = state
-    session['oauth_next'] = safe_next(url_for('reports_page'))
+    session['oauth_web'] = web
+    session['oauth_next'] = safe_next('/account' if web else url_for('reports_page'))
     params = {"client_id": os.environ['GOOGLE_CLIENT_ID'], "redirect_uri": google_redirect_uri(),
               "response_type": "code", "scope": "openid email profile", "state": state,
               "prompt": "select_account"}
@@ -732,8 +768,7 @@ def google_callback():
     state = session.pop('oauth_state', None)
     nxt = session.pop('oauth_next', None) or url_for('reports_page')
     if not state or not hmac.compare_digest(state, request.args.get('state', '')) or 'code' not in request.args:
-        flash("Google sign-in was cancelled or expired. Please try again.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Google sign-in was cancelled or expired. Please try again.", "cancelled")
     try:
         tok = requests.post(GOOGLE_TOKEN, timeout=15, data={
             "code": request.args['code'], "client_id": os.environ['GOOGLE_CLIENT_ID'],
@@ -746,12 +781,12 @@ def google_callback():
         info = info.json()
     except Exception as e:
         print(f"[google] sign-in failed: {e}", flush=True)
-        flash("Couldn't sign you in with Google. Please try again.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Couldn't sign you in with Google. Please try again.", "failed")
     email = (info.get('email') or '').lower()
     if not email or not info.get('email_verified'):
-        flash("Your Google account's email isn't verified, so we can't use it to sign in.", "error")
-        return redirect(url_for('login_page'))
+        return google_failed("Your Google account's email isn't verified, so we can't use it to sign in.",
+                             "unverified")
+    web = session.pop('oauth_web', False)
     user = (User.query.filter_by(google_sub=info['sub']).first()
             or User.query.filter(db.func.lower(User.email) == email).first())
     if user:
@@ -764,7 +799,25 @@ def google_callback():
     session['google_profile'] = {"sub": info['sub'], "email": email,
                                  "name": info.get('name') or email.split('@')[0]}
     session['oauth_next'] = nxt
-    return redirect(url_for('google_finish'))
+    return redirect("/account/google" if web else url_for('google_finish'))
+
+
+def finish_google_signup(profile, form):
+    """Create the member a Google sign-in started, once they add a ZIP code. Returns (user, error)."""
+    name = str(form.get('name') or '').strip()
+    zip_code = str(form.get('zip') or '').strip()
+    phone, prefs, error = read_prefs(form)
+    if not error and (not name or not zip_code):
+        error = "Please fill in your name and ZIP code."
+    if not error and User.query.filter(db.func.lower(User.email) == profile['email']).first():
+        error = EMAIL_TAKEN
+    if error:
+        return None, error
+    user = User(name=name, email=profile['email'], zip=zip_code, phone=phone,
+                google_sub=profile['sub'], **prefs)
+    db.session.add(user)
+    db.session.commit()
+    return user, None
 
 
 @app.route('/signup/google', methods=['GET', 'POST'])
@@ -776,21 +829,11 @@ def google_finish():
     form = {"notify_email": "on", "name": profile['name']}
     if request.method == 'POST':
         form = request.form
-        name = (form.get('name') or '').strip()
-        zip_code = (form.get('zip') or '').strip()
-        phone, prefs, error = read_prefs(form)
-        if not error and (not name or not zip_code):
-            error = "Please fill in your name and ZIP code."
-        if not error and User.query.filter(db.func.lower(User.email) == profile['email']).first():
-            error = "An account with that email already exists. Try logging in."
-        if not error:
-            user = User(name=name, email=profile['email'], zip=zip_code, phone=phone,
-                        google_sub=profile['sub'], **prefs)
-            db.session.add(user)
-            db.session.commit()
+        user, error = finish_google_signup(profile, form)
+        if user:
             nxt = session.get('oauth_next') or url_for('home')
             log_in(user)
-            flash("Welcome! You'll get alerts for ZIP " + zip_code + ".", "success")
+            flash("Welcome! You'll get alerts for ZIP " + user.zip + ".", "success")
             return redirect(nxt)
     return render_template('signup_google.html', error=error, form=form, email=profile['email'])
 
@@ -1359,9 +1402,21 @@ def admin_ai_test():
 
 # ---------------------------------------------------------------- local news
 
+# ZIP codes the news check always covers, even before anyone signs up (default: Fremont, CA,
+# the pilot city). Set NEWS_DEFAULT_ZIPS= (empty) to check only members' ZIP codes.
+DEFAULT_NEWS_ZIPS = "94536,94538,94539,94555"
+
+
+def news_zips():
+    """Every ZIP the news check covers: the default area plus each member's ZIP."""
+    defaults = os.environ.get('NEWS_DEFAULT_ZIPS', DEFAULT_NEWS_ZIPS)
+    members = {z for (z,) in db.session.query(User.zip).distinct() if z}
+    return sorted(members | {z.strip() for z in defaults.split(',') if z.strip()})
+
+
 def poll_news():
-    """Fetch news for every member ZIP, create reports for incidents, resolve finished ones."""
-    zips = sorted({z for (z,) in db.session.query(User.zip).distinct() if z})
+    """Fetch news for every covered ZIP, create reports for incidents, resolve finished ones."""
+    zips = news_zips()
     areas = {}
     for z in zips:
         info = geo.zip_info(z)
@@ -1522,7 +1577,67 @@ def user_json(user):
     return {"name": user.name, "email": user.email, "zip": user.zip, "phone": user.phone,
             "notify_email": bool(user.notify_email), "notify_sms": bool(user.notify_sms),
             "notify_whatsapp": bool(user.notify_whatsapp), "notify_telegram": bool(user.notify_telegram),
-            "telegram_connected": bool(user.telegram_chat_id), "has_password": bool(user.password_hash)}
+            "telegram_connected": bool(user.telegram_chat_id), "has_password": bool(user.password_hash),
+            "role": user.role or 'member'}
+
+
+# ---------------------------------------------------------------- single sign-in for Routes
+# The Routes API (FastAPI) has no accounts of its own. It trusts a short-lived token this service
+# signs with the shared ROUTES_SSO_SECRET, sent as the HttpOnly `cf_routes` cookie on /api paths
+# (the web app proxies both services from one origin). Format: base64url(json).base64url(hmac).
+
+ROUTES_COOKIE = 'cf_routes'
+ROUTES_TOKEN_SECONDS = 8 * 60 * 60
+# Responses that (re)issue the cookie, so a role an admin just granted shows up on the next load.
+ROUTES_REFRESH_PATHS = {'/api/me', '/api/login', '/api/signup', '/api/reset', '/api/google/finish',
+                        '/api/admin/login'}
+
+
+def _b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+def sign_routes_token(subject, roles, secret, now=None):
+    payload = _b64(json.dumps({"sub": subject, "roles": sorted(roles),
+                               "exp": int((now or time.time()) + ROUTES_TOKEN_SECONDS)},
+                              separators=(',', ':')).encode())
+    signature = _b64(hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest())
+    return f"{payload}.{signature}"
+
+
+def routes_identity():
+    """(routes id, roles) for whoever is signed in, or None. Admins sign in with an authenticator
+    code, not an account, so each admin name gets a stable id of its own."""
+    user, admin = current_user(), session.get('admin')
+    if not user and not admin:
+        return None
+    roles = set()
+    if user and user.role == 'reviewer':
+        roles.add('reviewer')
+    if admin:
+        roles.add('admin')
+    if user:
+        if not user.routes_id:
+            user.routes_id = str(uuid.uuid4())
+            db.session.commit()
+        return user.routes_id, roles
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"communityforge-admin:{admin}")), roles
+
+
+@app.after_request
+def keep_routes_cookie(response):
+    secret = os.environ.get('ROUTES_SSO_SECRET', '')
+    if not secret or not (request.path.startswith('/api/') or request.path.startswith('/auth/')):
+        return response
+    has_cookie = ROUTES_COOKIE in request.cookies
+    identity = routes_identity()
+    if identity and (request.path in ROUTES_REFRESH_PATHS or not has_cookie):
+        response.set_cookie(ROUTES_COOKIE, sign_routes_token(identity[0], identity[1], secret),
+                            max_age=ROUTES_TOKEN_SECONDS, httponly=True, samesite='Strict', path='/api',
+                            secure=os.environ.get('PUBLIC_BASE_URL', '').startswith('https://'))
+    elif not identity and has_cookie:
+        response.delete_cookie(ROUTES_COOKIE, path='/api')
+    return response
 
 
 def item_json(item, viewer=None):
@@ -1565,6 +1680,53 @@ def api_login():
     user, error, status = attempt_login(str(data.get('email') or ''), str(data.get('password') or ''))
     if not user:
         return jsonify({"error": error}), status
+    log_in(user)
+    return jsonify({"user": user_json(user)})
+
+
+@app.route('/api/google/profile')
+def api_google_profile():
+    """The Google account waiting for a ZIP code, so the web app can prefill its finish form."""
+    profile = session.get('google_profile')
+    if not profile:
+        return jsonify({"error": "No Google sign-in is waiting. Start again from Account."}), 404
+    return jsonify({"email": profile['email'], "name": profile['name']})
+
+
+@app.route('/api/google/finish', methods=['POST'])
+@json_write
+def api_google_finish():
+    profile = session.get('google_profile')
+    if not profile:
+        return jsonify({"error": "That Google sign-in expired. Start again from Account."}), 400
+    user, error = finish_google_signup(profile, json_body())
+    if error:
+        return jsonify({"error": error}), 400
+    nxt = session.get('oauth_next') or '/account'
+    log_in(user)
+    return jsonify({"user": user_json(user), "next": nxt}), 201
+
+
+@app.route('/api/forgot', methods=['POST'])
+@json_write
+def api_forgot():
+    send_reset_link(str(json_body().get('email') or ''), web_reset_link)
+    return jsonify({"message": "If that email has an account, a reset link is on its way. It works for one hour."})
+
+
+@app.route('/api/reset', methods=['POST'])
+@json_write
+def api_reset():
+    data = json_body()
+    user = user_from_reset_token(str(data.get('token') or ''))
+    if not user:
+        return jsonify({"error": "That reset link has expired or was already used. Ask for a new one."}), 400
+    error = password_error(str(data.get('password') or ''), str(data.get('confirm') or ''))
+    if error:
+        return jsonify({"error": error}), 400
+    user.set_password(data['password'])
+    db.session.commit()
+    login_limiter.clear(f"email:{user.email.lower()}")
     log_in(user)
     return jsonify({"user": user_json(user)})
 
@@ -1695,6 +1857,175 @@ def api_updates():
     items = Announcement.query.filter_by(active=True).order_by(Announcement.created_at.desc()).all()
     return jsonify([{"id": a.id, "title": a.title, "body": a.body, "priority": a.priority,
                      "zip": a.zip, "author": a.author, "created_at": iso(a.created_at)} for a in items])
+
+
+@app.route('/api/pilot')
+def api_pilot():
+    """Public aggregate counts for the Community pilot dashboard. No names, contacts or posts."""
+    since = datetime.utcnow() - timedelta(days=30)
+    incidents = {source or 'community': count for source, count in
+                 db.session.query(Report.source, db.func.count()).group_by(Report.source)}
+    categories = {CATEGORY_LABELS.get(key or 'other', 'Other'): count for key, count in
+                  db.session.query(Report.category, db.func.count()).group_by(Report.category)}
+    alerts = {channel: User.query.filter(User.email != BOT_EMAIL, getattr(User, column).is_(True)).count()
+              for channel, column in (("email", "notify_email"), ("sms", "notify_sms"),
+                                      ("whatsapp", "notify_whatsapp"), ("telegram", "notify_telegram"))}
+    first, last = db.session.query(db.func.min(Report.created_at), db.func.max(Report.created_at)).one()
+    return jsonify({
+        "incidents": {"total": Report.query.count(), "open": Report.query.filter_by(resolved=False).count(),
+                      "last_30_days": Report.query.filter(Report.created_at >= since).count(),
+                      "by_source": incidents, "by_category": categories,
+                      "first_at": iso(first), "last_at": iso(last)},
+        "lost_found": {"lost_open": LostItem.query.filter_by(kind='lost', status='open').count(),
+                       "found_open": LostItem.query.filter_by(kind='found', status='open').count(),
+                       "closed": LostItem.query.filter_by(status='closed').count()},
+        "members": member_count(),
+        "alerts": alerts,
+        "channels": notifications.channel_status(app),
+        "news": {"sources": news.sources_status(), "last_poll": iso(LAST_POLL["at"])},
+        "ai_engine": ai.ENGINE_LABELS[ai.engine()],
+    })
+
+
+# ---------------------------------------------------------------- admin JSON API (web /admin)
+# Admins sign in with a name and an authenticator code (ADMIN_TOTP_<name>), separately from any
+# member account. The same session also makes them a Routes admin through single sign-in.
+
+def api_admin(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get('admin'):
+            return jsonify({"error": "Sign in as an admin first."}), 401
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@app.route('/api/admin/session')
+def api_admin_session():
+    return jsonify({"admin": session.get('admin'), "configured": bool(ADMINS)})
+
+
+@app.route('/api/admin/login', methods=['POST'])
+@json_write
+def api_admin_login():
+    data = json_body()
+    username = str(data.get('username') or '').strip()
+    code = str(data.get('code') or '').replace(' ', '')
+    keys = (f"admin:{username.lower()}", f"admin-ip:{client_ip()}")
+    wait = admin_limiter.blocked(*keys)
+    if wait:
+        return jsonify({"error": too_many(wait)}), 429
+    secret = ADMINS.get(username.lower())
+    if secret and pyotp.TOTP(secret).verify(code):
+        admin_limiter.clear(*keys)
+        session['admin'] = username
+        return jsonify({"admin": username})
+    admin_limiter.hit(*keys)
+    return jsonify({"error": "That name and code don't match. Codes change every 30 seconds."}), 401
+
+
+@app.route('/api/admin/logout', methods=['POST'])
+@json_write
+def api_admin_logout():
+    session.pop('admin', None)
+    return jsonify({"admin": None})
+
+
+@app.route('/api/admin/overview')
+@api_admin
+def api_admin_overview():
+    announcements = Announcement.query.order_by(Announcement.created_at.desc()).limit(20).all()
+    recent_news = (NewsArticle.query.filter(NewsArticle.outcome.in_(['incident', 'resolution']))
+                   .order_by(NewsArticle.created_at.desc()).limit(8).all())
+    return jsonify({
+        "admin": session['admin'],
+        "members": member_count(),
+        "reviewers": User.query.filter_by(role='reviewer').count(),
+        "channels": notifications.channel_status(app),
+        "ai_engine": ai.ENGINE_LABELS[ai.engine()],
+        "news": {"sources": news.sources_status(), "checked": NewsArticle.query.count(),
+                 "last_poll": iso(LAST_POLL["at"]), "last_stats": LAST_POLL["stats"],
+                 "last_error": LAST_POLL["error"],
+                 "poll_minutes": float(os.environ.get('NEWS_POLL_MINUTES', 30)),
+                 "recent": [{"title": n.title, "url": n.url, "source": n.source, "outcome": n.outcome,
+                             "created_at": iso(n.created_at)} for n in recent_news]},
+        "announcements": [{"id": a.id, "title": a.title, "body": a.body, "priority": a.priority,
+                           "zip": a.zip, "author": a.author, "active": bool(a.active),
+                           "created_at": iso(a.created_at)} for a in announcements],
+    })
+
+
+@app.route('/api/admin/announcements', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_announce():
+    data = json_body()
+    title = str(data.get('title') or '').strip()
+    body = str(data.get('body') or '').strip()
+    priority = 'urgent' if data.get('priority') == 'urgent' else 'normal'
+    zip_code = str(data.get('zip') or '').strip() or None
+    if not title or not body:
+        return jsonify({"error": "An update needs a title and a message."}), 400
+    db.session.add(Announcement(title=title, body=body, priority=priority, zip=zip_code,
+                                author=session['admin']))
+    db.session.commit()
+    recipients = User.query.filter_by(zip=zip_code).all() if zip_code else User.query.all()
+    notify(recipients, ("URGENT: " if priority == 'urgent' else "Update: ") + title, body,
+           link='/updates', kind='update')
+    count = len(recipients)
+    return jsonify({"message": f"Update posted and sent to {count} member{'s' if count != 1 else ''}."}), 201
+
+
+@app.route('/api/admin/announcements/<int:id>/archive', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_archive(id):
+    item = db.session.get(Announcement, id)
+    if not item:
+        return jsonify({"error": "That update no longer exists."}), 404
+    item.active = False
+    db.session.commit()
+    return jsonify({"message": "Update archived."})
+
+
+@app.route('/api/admin/news/poll', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_news_poll():
+    threading.Thread(target=run_news_poll, daemon=True).start()
+    return jsonify({"message": "Checking local news in the background. New incidents appear on the map "
+                               "in a minute or two."}), 202
+
+
+@app.route('/api/admin/members')
+@api_admin
+def api_admin_members():
+    """Members matching a name or email search, for granting the Routes reviewer role."""
+    q = str(request.args.get('q') or '').strip().lower()
+    query = User.query.filter(User.email != BOT_EMAIL)
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(db.func.lower(User.name).like(like), db.func.lower(User.email).like(like)))
+    members = query.order_by(User.role.desc(), User.name).limit(50).all()
+    return jsonify([{"name": m.name, "email": m.email, "role": m.role or 'member'} for m in members])
+
+
+@app.route('/api/admin/members/role', methods=['POST'])
+@json_write
+@api_admin
+def api_admin_member_role():
+    data = json_body()
+    role = data.get('role')
+    if role not in ('member', 'reviewer'):
+        return jsonify({"error": "Role must be member or reviewer."}), 400
+    email = str(data.get('email') or '').strip().lower()
+    member = User.query.filter(db.func.lower(User.email) == email).first()
+    if not member or member.email == BOT_EMAIL:
+        return jsonify({"error": "No member has that email."}), 404
+    member.role = role
+    db.session.commit()
+    print(f"[admin] {session['admin']} set {member.email} to {role}", flush=True)
+    return jsonify({"name": member.name, "email": member.email, "role": role})
 
 
 if __name__ == '__main__':

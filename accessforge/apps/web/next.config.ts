@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
     const community = originFrom("COMMUNITY_API_BASE_URL", "http://127.0.0.1:5000");
     return [
       { source: "/api/community/:path*", destination: `${community.origin}/api/:path*` },
+      // Google sign-in runs on the community service but must stay on this origin, so its
+      // session cookie and Google's redirect URI both belong to the site people use.
+      { source: "/auth/google", destination: `${community.origin}/auth/google` },
+      { source: "/auth/google/:path*", destination: `${community.origin}/auth/google/:path*` },
       {
         source: "/static/uploads/:path*",
         destination: `${community.origin}/static/uploads/:path*`,
@@ -38,6 +42,8 @@ const nextConfig: NextConfig = {
       { source: "/api/reports/:path*", destination: `${origin.origin}/reports/:path*` },
       { source: "/api/planning/:path*", destination: `${origin.origin}/planning/:path*` },
       { source: "/api/reviewer/:path*", destination: `${origin.origin}/reviewer/:path*` },
+      // Routes admin (moderation, audit log, feedback). Community admin is /api/community/admin.
+      { source: "/api/admin/:path*", destination: `${origin.origin}/admin/:path*` },
       { source: "/api/feedback", destination: `${origin.origin}/feedback` },
       { source: "/api/network/streets", destination: `${origin.origin}/network/streets` },
       { source: "/api/routing/:path*", destination: `${origin.origin}/routing/:path*` },

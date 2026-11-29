@@ -50,7 +50,9 @@ export function CommandPalette() {
   }
 
   const onShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (event.key.toLowerCase() !== SHORTCUT_KEY || !(event.metaKey || event.ctrlKey)) return;
+    // Autofill and some IME events fire keydown without a key.
+    if (typeof event.key !== "string" || event.key.toLowerCase() !== SHORTCUT_KEY) return;
+    if (!(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
     open();
   });

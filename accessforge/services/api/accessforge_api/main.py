@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 
+from .admin import router as admin_router
 from .auth import parse_reviewer_keys
 from .config import Settings
 from .database import make_engine
@@ -39,6 +40,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             config.reviewer_keys.get_secret_value()
         )
         app.state.reviewer_cookie_secure = config.reviewer_cookie_secure
+        sso_secret = config.routes_sso_secret.get_secret_value()
+        app.state.sso_secret = sso_secret.encode() if sso_secret else None
         app.state.trusted_proxies = parse_proxy_ips(config.trusted_proxy_ips)
         start_precompute(engine)
         try:
@@ -56,10 +59,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network_router)
     app.include_router(routing_router)
     app.include_router(trips_router)
+    app.include_router(admin_router)
     app.state.report_limiter = ReportLimiter()
     app.state.plan_limiter = ReportLimiter(PLANS_PER_WINDOW)
     app.state.sign_in_limiter = ReportLimiter()
     app.state.trusted_proxies = frozenset[str]()
+    app.state.sso_secret = None
     app.state.feedback_limiter = ReportLimiter(FEEDBACK_PER_WINDOW)
 
     @app.middleware("http")

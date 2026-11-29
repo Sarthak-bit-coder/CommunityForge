@@ -18,8 +18,9 @@ const headingFont = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: { default: "AccessForge AI", template: "%s · AccessForge AI" },
-  description: "Decide which pedestrian repairs to fund first, and verify that they worked.",
+  title: { default: "CommunityForge", template: "%s · CommunityForge" },
+  description:
+    "Neighborhood alerts and sidewalk repair planning in one place: incidents, lost and found, and the repairs that reconnect the most routes.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

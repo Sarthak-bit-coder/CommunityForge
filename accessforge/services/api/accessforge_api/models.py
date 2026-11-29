@@ -144,6 +144,10 @@ class Report(Base):
             f"char_length(description) BETWEEN 1 AND {DESCRIPTION_MAX_LENGTH} AND description ~ '[^[:space:]]'",
             name="ck_report_description",
         ),
+        CheckConstraint(
+            "(hidden_at IS NULL) = (hidden_reason IS NULL)",
+            name="ck_report_hidden_reason",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -156,6 +160,13 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Admin moderation: a hidden report (spam, duplicate) leaves every public list and count.
+    # The row stays, with who hid it and why, so the decision can be reviewed or undone.
+    hidden_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    hidden_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hidden_by: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
 
 
 REVIEW_TRANSITION_SQL = "(from_state, to_state) IN ({})".format(

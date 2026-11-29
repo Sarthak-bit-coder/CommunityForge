@@ -8,7 +8,14 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from . import review_repository
-from .auth import COOKIE_NAME, SESSION_SECONDS, Reviewer, reviewer_for_key
+from .auth import (
+    COOKIE_NAME,
+    REVIEW_ROLES,
+    SESSION_SECONDS,
+    Reviewer,
+    authenticate,
+    reviewer_for_key,
+)
 from .database import get_session
 from .report_limits import record_failed_sign_in, refuse_locked_out
 from .responses import Envelope
@@ -32,6 +39,8 @@ class SessionCreate(FrozenInput):
 
 class ReviewerSession(FrozenInput):
     reviewer_id: UUID
+    # "reviewer" and/or "admin"; reviewer keys only ever grant "reviewer".
+    roles: tuple[str, ...] = ("reviewer",)
 
 
 @router.post("/reviewer/session", response_model=Envelope[ReviewerSession])
@@ -56,8 +65,10 @@ def sign_in(
 
 
 @router.get("/reviewer/session", response_model=Envelope[ReviewerSession])
-def current_session(reviewer: Reviewer) -> Envelope[ReviewerSession]:
-    return Envelope(data=ReviewerSession(reviewer_id=reviewer))
+def current_session(reviewer: Reviewer, request: Request) -> Envelope[ReviewerSession]:
+    identity = authenticate(request)
+    roles = tuple(sorted(identity.roles & REVIEW_ROLES)) if identity else ("reviewer",)
+    return Envelope(data=ReviewerSession(reviewer_id=reviewer, roles=roles))
 
 
 @router.delete("/reviewer/session", status_code=204)

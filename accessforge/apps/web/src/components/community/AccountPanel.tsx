@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { INPUT_CLASS } from "@/components/report/ReportField";
+import { Badge } from "@/components/ui/Badge";
 import { communityRequest, type Member, type Session } from "@/lib/community-api";
 import { useCommunity } from "./useCommunity";
 
-type Result = { readonly ok: boolean; readonly text: string } | null;
+export type Result = { readonly ok: boolean; readonly text: string } | null;
 const CHANNELS = [
   ["notify_email", "Email", "email"],
   ["notify_sms", "SMS text", "sms"],
@@ -13,7 +15,7 @@ const CHANNELS = [
 ] as const;
 
 /** Reads a form into a JSON body; checkboxes become booleans. */
-function formBody(form: HTMLFormElement): Record<string, string | boolean> {
+export function formBody(form: HTMLFormElement): Record<string, string | boolean> {
   const body: Record<string, string | boolean> = {};
   for (const element of Array.from(form.elements) as HTMLInputElement[]) {
     if (!element.name) continue;
@@ -22,7 +24,7 @@ function formBody(form: HTMLFormElement): Record<string, string | boolean> {
   return body;
 }
 
-function Message({ result }: { readonly result: Result }) {
+export function Message({ result }: { readonly result: Result }) {
   return result ? (
     <p
       role={result.ok ? "status" : "alert"}
@@ -33,7 +35,7 @@ function Message({ result }: { readonly result: Result }) {
   ) : null;
 }
 
-function TextField({
+export function TextField({
   name,
   label,
   type = "text",
@@ -65,7 +67,7 @@ function TextField({
   );
 }
 
-function ChannelFields({
+export function ChannelFields({
   member,
   session,
 }: {
@@ -98,10 +100,22 @@ function ChannelFields({
   );
 }
 
-export function AccountPanel() {
+// Why a Google sign-in came back without signing in (the service adds ?google=<reason>).
+export const GOOGLE_PROBLEMS: Readonly<Record<string, string>> = {
+  unavailable: "Sign in with Google isn't set up on this server yet. Use your email and password.",
+  cancelled: "Google sign-in was cancelled or expired. Please try again.",
+  failed: "Couldn't sign you in with Google. Please try again.",
+  unverified: "Your Google account's email isn't verified, so it can't be used to sign in.",
+};
+
+export function AccountPanel({ googleProblem }: { readonly googleProblem?: string } = {}) {
   const { data: session, error, reload, setData } = useCommunity<Session>("/me");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [result, setResult] = useState<Result>(null);
+  const [result, setResult] = useState<Result>(() =>
+    googleProblem && GOOGLE_PROBLEMS[googleProblem]
+      ? { ok: false, text: GOOGLE_PROBLEMS[googleProblem] }
+      : null,
+  );
   const [busy, setBusy] = useState(false);
 
   if (error) return <p role="alert">{error}</p>;
@@ -222,16 +236,57 @@ export function AccountPanel() {
               autoComplete="new-password"
             />
           ) : null}
-          <button type="submit" disabled={busy} className="af-button-primary">
-            {mode === "signin" ? "Sign in" : "Create account"}
-          </button>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <button type="submit" disabled={busy} className="af-button-primary">
+              {mode === "signin" ? "Sign in" : "Create account"}
+            </button>
+            {mode === "signin" ? (
+              <Link href="/account/forgot" className="af-link inline-flex min-h-11 items-center">
+                Forgot password?
+              </Link>
+            ) : null}
+          </div>
         </form>
+        {session.google_enabled ? (
+          // A full page load, not a fetch: Google's sign-in runs in this tab and comes back here.
+          <a href="/auth/google?web=1&next=/account" className="af-button-secondary">
+            Continue with Google
+          </a>
+        ) : null}
         <Message result={result} />
       </div>
     );
 
+  const isReviewer = user.role === "reviewer";
   return (
     <div className="max-w-prose space-y-6">
+      {/* One account for both apps: this is what it can do on the Routes side. */}
+      <section
+        aria-labelledby="routes-access-heading"
+        className="af-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5"
+      >
+        <div>
+          <h2 id="routes-access-heading" className="font-semibold text-ink">
+            Routes access
+          </h2>
+          <p className="mt-1 text-muted">
+            {isReviewer
+              ? "You can verify barrier reports and record repair steps."
+              : "You can report barriers. An admin can make you a reviewer."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <Badge
+            label={isReviewer ? "Reviewer" : "Member"}
+            tone={isReviewer ? "success" : "neutral"}
+          />
+          {isReviewer ? (
+            <Link href="/verify" className="af-link inline-flex min-h-11 items-center">
+              Open the verification queue
+            </Link>
+          ) : null}
+        </div>
+      </section>
       <form onSubmit={save} aria-label="Alert settings" className="af-panel space-y-4 p-5">
         <p className="text-muted">Signed in as {user.email}</p>
         <TextField

@@ -326,13 +326,14 @@ body {
   background-size: 1rem;
 }
 
-/* MapLibre controls, restyled to match: larger targets (WCAG 2.5.8) and the shared depth. */
-.maplibregl-ctrl-group:not(:empty) {
+/* MapLibre controls, restyled to match: larger targets (WCAG 2.5.8) and the shared depth.
+   Doubled class: maplibre-gl.css loads after this file with the same selectors and would win. */
+.maplibregl-ctrl.maplibregl-ctrl-group:not(:empty) {
   border-radius: 0.75rem;
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
-.maplibregl-ctrl-group button {
+.maplibregl-ctrl.maplibregl-ctrl-group button {
   width: 2.5rem;
   height: 2.5rem;
 }

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MotionRoot } from "@/components/motion/MotionRoot";
-import { DISCLAIMERS } from "@/lib/disclaimers";
 import { CommandPalette } from "./CommandPalette";
 import { Navigation } from "./Navigation";
+import { SectionDisclaimers, SectionTagline } from "./SectionNotes";
 
 export const MAIN_CONTENT_ID = "main-content";
 
@@ -31,7 +31,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
                   href="/"
                   className="text-lg font-bold tracking-tight whitespace-nowrap text-sidebar-ink"
                 >
-                  AccessForge <span className="font-normal text-sidebar-muted">AI</span>
+                  Community<span className="font-normal text-sidebar-muted">Forge</span>
                 </Link>
               </>
             }
@@ -40,9 +40,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
           <div className="hidden px-3 pb-3 lg:block">
             <CommandPalette />
           </div>
-          <p className="mt-auto hidden px-5 py-5 text-xs leading-relaxed text-sidebar-muted lg:block">
-            Fremont pilot. Results are modeled estimates, not official inspections.
-          </p>
+          <SectionTagline className="mt-auto hidden px-5 py-5 text-xs leading-relaxed text-sidebar-muted lg:block" />
         </header>
         <div className="flex min-w-0 flex-col">
           <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
@@ -53,27 +51,13 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
               <div>
                 <p className="flex items-center gap-2.5 font-bold tracking-tight text-ink">
                   <BrandMark />
-                  AccessForge <span className="font-normal text-muted">AI</span>
+                  Community<span className="font-normal text-muted">Forge</span>
                 </p>
-                <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted">
-                  Fremont pilot. Results are modeled estimates, not official inspections.
-                </p>
+                <SectionTagline className="mt-3 max-w-xs text-sm leading-relaxed text-muted" />
               </div>
               <div>
                 <h2 className="af-eyebrow">Important notes</h2>
-                <ol className="mt-4 space-y-3 text-sm leading-relaxed text-muted">
-                  {DISCLAIMERS.map((text, index) => (
-                    <li key={text} className="flex gap-4">
-                      <span
-                        aria-hidden="true"
-                        className="w-6 shrink-0 font-display font-semibold text-ink tabular-nums"
-                      >
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      {text}
-                    </li>
-                  ))}
-                </ol>
+                <SectionDisclaimers />
               </div>
             </div>
           </footer>
