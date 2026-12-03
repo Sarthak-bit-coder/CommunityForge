@@ -22,7 +22,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
         </a>
         {/* Sticky only beside content on wide screens; on phones a sticky bar would hide focus. */}
         {/* The teal page ring is under 3:1 on navy, so the sidebar uses its yellow indicator. */}
-        <header className="relative z-30 bg-sidebar [&_:focus-visible]:outline-sidebar-accent text-sidebar-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto print:hidden">
+        <header className="relative z-30 bg-sidebar [&_:focus-visible]:outline-sidebar-accent text-sidebar-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:[scrollbar-gutter:stable] print:hidden">
           <Navigation
             brand={
               <>
