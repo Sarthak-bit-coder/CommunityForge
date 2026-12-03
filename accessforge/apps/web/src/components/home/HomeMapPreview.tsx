@@ -57,7 +57,7 @@ export function HomeMapPreview({
         <p role="status" className="text-sm text-muted">
           {summary(preview)}
         </p>
-        <MotionLink href="/barriers" className="af-link">
+        <MotionLink href="/barriers" className="af-link inline-flex min-h-11 items-center">
           Open the barrier map
         </MotionLink>
       </div>

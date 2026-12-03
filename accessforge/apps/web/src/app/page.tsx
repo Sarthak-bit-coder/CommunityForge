@@ -101,7 +101,7 @@ function EvidenceKey() {
   return (
     <section
       aria-labelledby="evidence-heading"
-      className="mt-16 rounded-2xl border border-line bg-surface/70 p-5 sm:p-6"
+      className="af-rise mt-16 rounded-2xl border border-line bg-surface/70 p-5 [animation-delay:320ms] sm:p-6"
     >
       <h2 id="evidence-heading" className="text-sm font-bold text-ink">
         How to read what you see
@@ -177,19 +177,19 @@ export default function HomePage() {
           {/* CSS entrance, not JS: the hero must paint before hydration (LCP, no-JS). */}
           {/* Top padding = map panel border + padding, so the eyebrow lines up with the map's top edge. */}
           <div className="lg:pt-[17px]">
-            <p className="af-eyebrow">Routes · Fremont pilot · Pedestrian access</p>
+            <p className="af-eyebrow af-rise">Routes · Fremont pilot · Pedestrian access</p>
             <h2
               id="routes-heading"
-              className="af-display mt-6 text-[2.5rem] leading-[1] sm:text-6xl lg:text-[4.25rem]"
+              className="af-display af-rise mt-6 text-[2.75rem] leading-[1] [animation-delay:80ms] sm:text-6xl lg:text-[4.75rem]"
             >
               <HeroHeading text={ROUTES_HEADING} />
             </h2>
-            <p className="mt-7 max-w-prose text-lg leading-relaxed text-muted sm:text-xl">
+            <p className="af-rise mt-7 max-w-prose text-lg leading-relaxed text-muted [animation-delay:160ms] sm:text-xl">
               AccessForge helps planners see which sidewalk repairs would reconnect the most routes,
               and checks whether repairs worked. It is a research pilot, not an official inspection
               tool.
             </p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
+            <div className="af-rise mt-9 flex flex-wrap items-center gap-3 [animation-delay:240ms]">
               <MotionLink href="/report" className="af-button-primary">
                 Report a barrier
               </MotionLink>
@@ -198,7 +198,7 @@ export default function HomePage() {
               </MotionLink>
             </div>
           </div>
-          <div className="relative">
+          <div className="af-rise relative [animation-delay:200ms]">
             <span
               aria-hidden="true"
               className="absolute -inset-3 -z-10 rounded-[1.75rem] bg-[repeating-linear-gradient(135deg,var(--color-line)_0_1px,transparent_1px_10px)]"
@@ -262,7 +262,10 @@ export default function HomePage() {
                     <div className="flex max-w-xl flex-col gap-4">
                       <StepTitle text={step.title} className="af-display text-3xl" />
                       <p className="text-lg leading-relaxed text-muted">{step.text}</p>
-                      <MotionLink href={step.href} className="af-link">
+                      <MotionLink
+                        href={step.href}
+                        className="af-link inline-flex min-h-11 items-center"
+                      >
                         {step.action}
                       </MotionLink>
                     </div>

@@ -253,6 +253,12 @@ body {
 /* Pointer-following glow behind a hero. Moves only with the visitor's pointer, never by itself.
    --glow-x / --glow-y are set by components/home/HeroGlow.tsx. */
 @utility af-glow {
+  /* Fade the box's own edges so the glow never shows a hard rounded corner. */
+  mask-image:
+    linear-gradient(to right, transparent, #000 6rem, #000 calc(100% - 6rem), transparent),
+    linear-gradient(to bottom, transparent, #000 4rem, #000 calc(100% - 4rem), transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
   background:
     radial-gradient(
       28rem circle at var(--glow-x, 70%) var(--glow-y, 30%),
