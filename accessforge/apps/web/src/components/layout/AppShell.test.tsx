@@ -98,12 +98,14 @@ describe("AppShell", () => {
     expect(screen.getByText(/cannot tell you whether a path is safe/)).toBeInTheDocument();
   });
 
-  it("lists only Home on the home page, with neither app marked current", () => {
+  it("lists both apps on the home page, with neither app marked current", () => {
     render(<AppShell>content</AppShell>);
 
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).queryByRole("link", { name: "Barriers" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Barriers" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Incidents" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Combined board" })).toBeInTheDocument();
     const sections = within(nav).getByRole("list", { name: "Sections" });
     expect(within(sections).getByRole("link", { name: "Routes" })).not.toHaveAttribute(
       "aria-current",

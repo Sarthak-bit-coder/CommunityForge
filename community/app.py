@@ -1637,6 +1637,9 @@ def send_pages_to_web_app():
             or path == '/logout':
         return None
     base = (os.environ.get('PUBLIC_BASE_URL') or 'http://localhost:3000').rstrip('/')
+    # go_online.ps1 tunnels this service, so PUBLIC_BASE_URL can be this very address.
+    if request.host_url.rstrip('/') == base:
+        return None
     if path.startswith('/reset/'):
         return redirect(f"{base}/account/reset?token={path[len('/reset/'):]}")
     return redirect(base + WEB_PAGE_FOR.get(path, path))
