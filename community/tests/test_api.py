@@ -448,3 +448,9 @@ def test_old_pages_redirect_to_the_web_app(client):
     assert client.get("/reports").location == "https://watch.example/incidents"
     assert client.get("/reset/abc").location == "https://watch.example/account/reset?token=abc"
     assert client.get("/api/me").status_code == 200
+
+
+def test_pages_stay_put_when_the_public_address_is_this_service(client, monkeypatch):
+    # go_online.ps1 tunnels this service, so redirecting to PUBLIC_BASE_URL would loop.
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://localhost")
+    assert client.get("/lost-found").status_code == 200
