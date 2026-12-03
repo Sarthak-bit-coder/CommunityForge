@@ -20,6 +20,7 @@ const NAV_LIST_ID = "primary-nav-list";
 // 24×24 stroke icons, decorative: every link has a visible text label.
 const NAV_ICONS: Record<string, readonly string[]> = {
   "/": ["M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],
+  "/dashboard": ["M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"],
   "/barriers": [
     "M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z",
     "M12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",

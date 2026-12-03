@@ -60,6 +60,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     heading: "Your neighborhood and its sidewalks, in one place",
   },
   {
+    href: "/dashboard",
+    group: "Start",
+    label: "Combined board",
+    description:
+      "Community and Routes numbers side by side, with a link to every page in both apps.",
+    heading: "Combined dashboard",
+  },
+  {
     href: "/barriers",
     group: "Barriers",
     label: "Barriers",
@@ -176,10 +184,13 @@ export function sectionFor(pathname: string): NavArea {
   return area === "all" ? "home" : area;
 }
 
-/** Groups listed in a sidebar: the shared Start group, then the area's own groups. */
+/**
+ * Groups listed in a sidebar: the shared Start group, then the area's own groups. The home
+ * area belongs to both apps, so its sidebar lists every group.
+ */
 export function groupsFor(area: NavArea): NavGroup[] {
   return NAV_GROUPS.filter(
-    (group) => GROUP_SECTION[group] === "all" || GROUP_SECTION[group] === area,
+    (group) => area === "home" || GROUP_SECTION[group] === "all" || GROUP_SECTION[group] === area,
   );
 }
 
