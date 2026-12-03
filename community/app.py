@@ -1624,6 +1624,24 @@ def routes_identity():
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"communityforge-admin:{admin}")), roles
 
 
+# The web app (PUBLIC_BASE_URL, default :3000) is the only site. This service's own pages send
+# people there. The web app proxies only /api/community/* and /auth/google/*, so those stay.
+WEB_PAGE_FOR = {'/': '/community', '/reports': '/incidents', '/report/new': '/incidents',
+                '/login': '/account', '/signup': '/account', '/forgot': '/account/forgot'}
+
+
+@app.before_request
+def send_pages_to_web_app():
+    path = request.path
+    if request.method != 'GET' or path.startswith(('/api/', '/auth/', '/webhooks/', '/static/')) \
+            or path == '/logout':
+        return None
+    base = (os.environ.get('PUBLIC_BASE_URL') or 'http://localhost:3000').rstrip('/')
+    if path.startswith('/reset/'):
+        return redirect(f"{base}/account/reset?token={path[len('/reset/'):]}")
+    return redirect(base + WEB_PAGE_FOR.get(path, path))
+
+
 @app.after_request
 def keep_routes_cookie(response):
     secret = os.environ.get('ROUTES_SSO_SECRET', '')

@@ -441,3 +441,10 @@ def test_gdelt_keeps_only_headlines_about_the_city(monkeypatch):
     assert '"Fremont"' in seen["query"] and seen["format"] == "json"
     monkeypatch.setenv("NEWS_GDELT", "0")
     assert news.gdelt("Fremont", "California") == [] and news.sources_status()["gdelt"] is False
+
+
+def test_old_pages_redirect_to_the_web_app(client):
+    assert client.get("/lost-found").location == "https://watch.example/lost-found"
+    assert client.get("/reports").location == "https://watch.example/incidents"
+    assert client.get("/reset/abc").location == "https://watch.example/account/reset?token=abc"
+    assert client.get("/api/me").status_code == 200
