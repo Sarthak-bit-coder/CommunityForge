@@ -29,7 +29,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
                 <BrandMark />
                 <Link
                   href="/"
-                  className="text-lg font-bold tracking-tight whitespace-nowrap text-sidebar-ink"
+                  className="inline-flex min-h-11 items-center text-lg font-bold tracking-tight whitespace-nowrap text-sidebar-ink"
                 >
                   Community<span className="font-normal text-sidebar-muted">Forge</span>
                 </Link>

@@ -33,7 +33,7 @@ export function PlaceFilters({
           type="button"
           onClick={onShowAllTypes}
           disabled={hiddenTypes.length === 0}
-          className="min-h-8 rounded-lg px-2 font-semibold text-accent underline-offset-2 hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline"
+          className="min-h-11 rounded-lg px-2 font-semibold text-accent underline-offset-2 hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline"
         >
           Show all
         </button>
@@ -85,7 +85,7 @@ function PlaceChip({ label, color, isStop, count, isShown, onToggle, onShowOnly 
         type="button"
         aria-pressed={isShown}
         onClick={onToggle}
-        className="flex min-h-9 items-center gap-2 py-1 pr-2.5 pl-1.5 transition-colors duration-150 hover:bg-canvas"
+        className="flex min-h-11 items-center gap-2 py-1 pr-2.5 pl-1.5 transition-colors duration-150 hover:bg-canvas"
       >
         {/* The name comes from the visible text plus hidden words: "Healthcare, 12 in this view". */}
         <PlaceSwatch color={color} isStop={isStop} isShown={isShown} />
